@@ -1,0 +1,12 @@
+{
+  "name": "@ai-interviewer/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "setup": "${PYTHON:-python3} -m venv .venv && .venv/bin/pip install -r requirements-dev.txt",
+    "dev": ".venv/bin/uvicorn app.main:app --reload --port 8000",
+    "lint": ".venv/bin/ruff check . && .venv/bin/ruff format --check .",
+    "format": ".venv/bin/ruff format . && .venv/bin/ruff check --fix .",
+    "test": ".venv/bin/pytest"
+  }
+}

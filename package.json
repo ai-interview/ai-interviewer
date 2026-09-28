@@ -1,0 +1,28 @@
+{
+  "name": "ai-interviewer",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "setup": "yarn install && yarn workspace @ai-interviewer/api setup",
+    "dev": "concurrently -n web,api -c cyan,magenta \"yarn dev:web\" \"yarn dev:api\"",
+    "dev:web": "yarn workspace @ai-interviewer/web dev",
+    "dev:api": "yarn workspace @ai-interviewer/api dev",
+    "build": "yarn workspace @ai-interviewer/web build",
+    "lint": "yarn workspace @ai-interviewer/web lint && yarn workspace @ai-interviewer/api lint",
+    "typecheck": "yarn workspace @ai-interviewer/web typecheck",
+    "test": "yarn workspace @ai-interviewer/api test",
+    "format": "prettier --write . && yarn workspace @ai-interviewer/api format",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0",
+    "prettier": "^3.3.0"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "packageManager": "yarn@1.22.22"
+}

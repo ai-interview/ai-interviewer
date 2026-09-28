@@ -1,0 +1,114 @@
+# HireVue AI (placeholder name)
+
+An AI-powered web platform for practicing behavioral interviews. Users answer interview questions by audio (and optionally video) and get private, personalized coaching on **what** they said (STAR structure, clarity, better-fitting experiences from their resume) and **how** they said it (filler words, pace, pauses, eye contact).
+
+See the full [project proposal](docs/project-proposal.pdf).
+
+**Team:** Nimish Goel (ng449) · Rahul Basak (rab547) · Brandon Vazquez Munoz (bv99)
+
+## Tech stack
+
+| Area              | Tools                                                      |
+| ----------------- | ---------------------------------------------------------- |
+| Frontend          | Next.js (React, TypeScript), Tailwind CSS                  |
+| Backend API       | FastAPI (Python)                                           |
+| Auth / DB / Files | Supabase                                                   |
+| Speech-to-text    | OpenAI Whisper                                             |
+| Response feedback | Llama (Hugging Face)                                       |
+| Delivery analysis | Librosa / PyDub (pauses, pace), MediaPipe Face Mesh (gaze) |
+| Media processing  | FFmpeg, browser MediaRecorder / WebRTC                     |
+
+## Repository layout
+
+```
+.
+├── apps/
+│   ├── web/          # Next.js frontend (Yarn workspace @ai-interviewer/web)
+│   └── api/          # FastAPI backend (Yarn workspace @ai-interviewer/api, wraps Python tooling)
+│       ├── app/      # main.py, config.py, routers/
+│       └── tests/
+├── docs/             # Proposal and other project docs
+└── .github/workflows # CI: lint, typecheck, build, and test on every push/PR
+```
+
+This is a Yarn (v1) workspaces monorepo. The API is a Python project, but it also has a small `package.json`, so everything can be run from the repo root with `yarn`.
+
+## Prerequisites
+
+- **Node.js 22** (`nvm use` picks it up from `.nvmrc`; Node 20.19 or newer is the minimum)
+- **Yarn 1.22** (`npm install -g yarn`)
+- **Python 3.11+** (3.9 works for the current skeleton, but the ML libraries will want something newer)
+- **FFmpeg** (`brew install ffmpeg`), required by Whisper and audio processing
+
+> **Apple Silicon note:** make sure your Python is a native arm64 build (for example `brew install python@3.12` from `/opt/homebrew`). An Intel/Rosetta build fails with `bad CPU type in executable`.
+
+## Getting started
+
+```bash
+git clone <repo-url> ai-interviewer
+cd ai-interviewer
+nvm use
+
+# Install JS deps and create the Python venv at apps/api/.venv
+yarn setup
+# To use a specific Python interpreter:
+PYTHON=python3.12 yarn workspace @ai-interviewer/api setup
+
+# Environment variables
+cp apps/web/.env.example apps/web/.env.local
+cp apps/api/.env.example apps/api/.env
+# ...then fill in Supabase / Hugging Face keys (ask a teammate)
+
+# Run frontend + backend together
+yarn dev
+```
+
+- Web: http://localhost:3000
+- API: http://localhost:8000 (interactive docs at http://localhost:8000/docs, health check at `/health`)
+
+## Scripts (run from repo root)
+
+| Command          | What it does                                             |
+| ---------------- | -------------------------------------------------------- |
+| `yarn setup`     | Install JS dependencies and create the Python venv       |
+| `yarn dev`       | Run web and API together (`dev:web` / `dev:api` for one) |
+| `yarn build`     | Production build of the web app                          |
+| `yarn lint`      | ESLint (web) + Ruff (api)                                |
+| `yarn typecheck` | TypeScript type check                                    |
+| `yarn test`      | Backend tests (pytest)                                   |
+| `yarn format`    | Auto-format with Prettier (web) and Ruff (api)           |
+
+To add dependencies:
+
+- **Web:** `yarn workspace @ai-interviewer/web add <pkg>`
+- **API:** add the package to `apps/api/requirements.txt`, then run `apps/api/.venv/bin/pip install -r apps/api/requirements-dev.txt`. The heavy ML packages are already listed there, commented out, so uncomment them when you start that feature.
+
+## Environment variables
+
+Real secrets live in `apps/web/.env.local` and `apps/api/.env`, which git ignores. **Never commit them.** Keep each `.env.example` up to date whenever you add a new variable.
+
+- Only `NEXT_PUBLIC_*` variables reach the browser. Never give a secret that prefix.
+- The Supabase **service role key** belongs only in the API's `.env`.
+
+## Git workflow
+
+1. Branch off `main`: `git checkout -b <name>/<short-feature>` (e.g. `brandon/audio-recorder`).
+2. Before pushing, run `yarn lint && yarn typecheck && yarn test`.
+3. Open a PR into `main`. CI must pass, and get at least one teammate to review.
+4. Don't commit recordings, model weights, or participant data. `.gitignore` covers the common file types, but double-check before committing.
+
+## Roadmap
+
+| Weeks | Milestone                                                                             |
+| ----- | ------------------------------------------------------------------------------------- |
+| 1–2   | Finalize scope, UI design, question bank, evaluation rubric, split responsibilities   |
+| 3–4   | Question selection + audio recording → Whisper transcription                          |
+| 5–6   | LLM feedback on response quality / STAR, resume-based personalization                 |
+| 7–8   | Structured output, filler words, speaking rate, pause detection; recruit participants |
+| 9–10  | Pilot study, iterate on UI / feedback / evaluation                                    |
+| 11–12 | Evaluate feedback quality, transcription and delivery accuracy; run user study        |
+| 13–14 | Analyze results, write report and presentation, buffer                                |
+
+## Privacy
+
+Practice recordings and study participant data are sensitive. Store them only in Supabase storage (never in this repo). Present delivery feedback such as gaze and vocal patterns as coaching suggestions, not as measures of confidence or ability.
