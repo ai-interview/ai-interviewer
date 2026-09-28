@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""
 
     whisper_model: str = "base"
+    ffmpeg_path: str = "ffmpeg"
+    max_upload_mb: int = 25
     hf_token: str = ""
     llm_model_id: str = "meta-llama/Llama-3.1-8B-Instruct"
 
