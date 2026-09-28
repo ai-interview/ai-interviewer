@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 const features = [
   {
     title: "Practice out loud",
@@ -32,13 +34,12 @@ export default function Home() {
       </p>
 
       <div className="mt-10">
-        <button
-          type="button"
-          disabled
-          className="rounded-full bg-foreground px-6 py-3 text-sm font-medium text-background opacity-60"
+        <Link
+          href="/interview"
+          className="inline-block rounded-full bg-foreground px-6 py-3 text-sm font-medium text-background transition hover:opacity-90"
         >
-          Start practicing (coming soon)
-        </button>
+          Start practicing
+        </Link>
       </div>
 
       <ul className="mt-16 grid gap-6 sm:grid-cols-3">

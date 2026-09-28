@@ -37,8 +37,8 @@ This is a Yarn (v1) workspaces monorepo. The API is a Python project, but it als
 
 - **Node.js 22** (`nvm use` picks it up from `.nvmrc`; Node 20.19 or newer is the minimum)
 - **Yarn 1.22** (`npm install -g yarn`)
-- **Python 3.11+** (3.9 works for the current skeleton, but the ML libraries will want something newer)
-- **FFmpeg** (`brew install ffmpeg`), required by Whisper and audio processing
+- **Python 3.11+** (the Whisper/PyTorch install is roughly 1 GB)
+- **FFmpeg** (`brew install ffmpeg`), which the API uses to decode browser recordings for Whisper. If the `ffmpeg` on your PATH is the wrong one, set `FFMPEG_PATH` in `apps/api/.env`.
 
 > **Apple Silicon note:** make sure your Python is a native arm64 build (for example `brew install python@3.12` from `/opt/homebrew`). An Intel/Rosetta build fails with `bad CPU type in executable`.
 
@@ -65,6 +65,15 @@ yarn dev
 
 - Web: http://localhost:3000
 - API: http://localhost:8000 (interactive docs at http://localhost:8000/docs, health check at `/health`)
+- Practice interview: http://localhost:3000/interview
+
+## Features so far
+
+**Voice transcription** (`/interview`): the user records an answer in the browser (MediaRecorder; webm/opus, or mp4 on Safari) and the frontend uploads it to `POST /transcribe`. The API decodes it to 16 kHz mono with FFmpeg and transcribes it with Whisper, then the transcript appears in the interviewer panel. The camera can be toggled on and off, and the AI interviewer tile is a placeholder for now.
+
+- The Whisper model size is set by `WHISPER_MODEL` (`tiny` / `base` / `small` / `medium` / `large`). The first request downloads the model (about 140 MB for `base`) to `~/.cache/whisper`, so it's slow; later requests are much faster.
+- Recordings stop automatically after 5 minutes, and uploads are capped at `MAX_UPLOAD_MB`.
+- Browsers only allow camera and mic access on `localhost` or HTTPS.
 
 ## Scripts (run from repo root)
 
