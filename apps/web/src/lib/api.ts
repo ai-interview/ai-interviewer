@@ -1,3 +1,5 @@
+import { createClient } from "@/lib/supabase/client";
+
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -20,14 +22,29 @@ function extensionFor(mimeType: string) {
   return "webm";
 }
 
+async function getAuthorizationHeaders(): Promise<Record<string, string>> {
+  const supabase = createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (!session?.access_token) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
+  return { Authorization: `Bearer ${session.access_token}` };
+}
+
 export async function transcribeAudio(audio: Blob): Promise<Transcription> {
   const form = new FormData();
   form.append("audio", audio, `answer.${extensionFor(audio.type)}`);
+  const headers = await getAuthorizationHeaders();
 
   let response: Response;
   try {
     response = await fetch(`${API_URL}/transcribe`, {
       method: "POST",
+      headers,
       body: form,
     });
   } catch {
@@ -49,17 +66,18 @@ export async function transcribeAudio(audio: Blob): Promise<Transcription> {
 export type ResumeParse = {
   text: string;
   interview_type: string;
-  scores: Record<string, number>;
 };
 
 export async function parseResume(file: File): Promise<ResumeParse> {
   const form = new FormData();
   form.append("resume", file);
+  const headers = await getAuthorizationHeaders();
 
   let response: Response;
   try {
     response = await fetch(`${API_URL}/parse-resume`, {
       method: "POST",
+      headers,
       body: form,
     });
   } catch {

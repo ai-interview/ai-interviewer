@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
 
     supabase_url: str = ""
+    supabase_publishable_key: str = ""
     supabase_service_role_key: str = ""
 
     whisper_model: str = "base"
@@ -20,6 +21,7 @@ class Settings(BaseSettings):
     max_upload_mb: int = 25
     hf_token: str = ""
     llm_model_id: str = "meta-llama/Llama-3.1-8B-Instruct"
+    max_resume_text_chars: int = 20000
 
 
 @lru_cache

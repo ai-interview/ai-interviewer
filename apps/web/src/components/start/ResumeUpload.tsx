@@ -13,10 +13,21 @@ import {
 import { createClient } from "@/lib/supabase/client";
 
 const MAX_BYTES = 10 * 1024 * 1024; // matches the bucket's 10 MB limit
+const PDF_TYPE = "application/pdf";
+const DOCX_TYPE =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 type Status = "idle" | "analyzing" | "saving" | "done";
 
-// Stores the PDF in Storage (under the user's own folder) and the text in the DB.
+function isSupportedResume(file: File) {
+  return (
+    file.type === PDF_TYPE ||
+    file.type === DOCX_TYPE ||
+    file.name.toLowerCase().endsWith(".docx")
+  );
+}
+
+// Stores the resume in Storage (under the user's own folder) and the text in the DB.
 async function saveResume(file: File, text: string) {
   const supabase = createClient();
   const {
@@ -25,10 +36,11 @@ async function saveResume(file: File, text: string) {
   } = await supabase.auth.getUser();
   if (userError || !user) throw new Error("Not signed in.");
 
-  const path = `${user.id}/${crypto.randomUUID()}.pdf`;
+  const extension = file.name.toLowerCase().endsWith(".docx") ? "docx" : "pdf";
+  const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
   const { error: uploadError } = await supabase.storage
     .from("resumes")
-    .upload(path, file, { contentType: "application/pdf" });
+    .upload(path, file, { contentType: file.type || "application/octet-stream" });
   if (uploadError) throw uploadError;
 
   const { error: insertError } = await supabase
@@ -54,8 +66,8 @@ export function ResumeUpload() {
     setWarning(null);
     setDetected(null);
 
-    if (file.type !== "application/pdf") {
-      setError("Please choose a PDF file.");
+    if (!isSupportedResume(file)) {
+      setError("Please choose a PDF or DOCX file.");
       return;
     }
     if (file.size > MAX_BYTES) {
@@ -98,13 +110,13 @@ export function ResumeUpload() {
       <section className="rounded-2xl bg-zinc-900 p-6 ring-1 ring-white/10">
         <h2 className="font-medium">Upload your resume (optional)</h2>
         <p className="mt-1 text-sm text-zinc-400">
-          We&apos;ll read it to suggest the best interview type for you. PDF
-          only, up to 10 MB.
+          We&apos;ll read it to suggest the best interview type for you. PDF or
+          DOCX, up to 10 MB.
         </p>
 
         <input
           type="file"
-          accept="application/pdf"
+          accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           disabled={busy}
           onChange={handleFileChange}
           className="mt-4 block w-full text-sm text-zinc-300 file:mr-4 file:rounded-full file:border-0 file:bg-indigo-500 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-indigo-400 disabled:opacity-50"

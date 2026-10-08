@@ -18,6 +18,4 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(transcription.router)
-app.include_router(health.router)
-app.include_router(transcription.router)
 app.include_router(resume.router)
