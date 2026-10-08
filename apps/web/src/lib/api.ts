@@ -45,3 +45,35 @@ export async function transcribeAudio(audio: Blob): Promise<Transcription> {
 
   return response.json();
 }
+
+export type ResumeParse = {
+  text: string;
+  interview_type: string;
+  scores: Record<string, number>;
+};
+
+export async function parseResume(file: File): Promise<ResumeParse> {
+  const form = new FormData();
+  form.append("resume", file);
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/parse-resume`, {
+      method: "POST",
+      body: form,
+    });
+  } catch {
+    throw new Error(
+      `Couldn't reach the API at ${API_URL}. Is the backend running (yarn dev:api)?`,
+    );
+  }
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(
+      body?.detail ?? `Resume parsing failed (${response.status}).`,
+    );
+  }
+
+  return response.json();
+}

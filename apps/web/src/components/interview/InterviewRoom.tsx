@@ -7,6 +7,8 @@ import { VideoTile } from "@/components/interview/VideoTile";
 import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import { useCamera } from "@/hooks/useCamera";
 import { transcribeAudio } from "@/lib/api";
+import { SignOutButton } from "@/components/auth/SignOutButton";
+import { interviewTypeLabel, type InterviewTypeId } from "@/lib/interviewTypes";
 
 type Message = {
   id: number;
@@ -28,7 +30,11 @@ function formatTime(ms: number) {
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
-export function InterviewRoom() {
+export function InterviewRoom({
+  interviewType,
+}: {
+  interviewType: InterviewTypeId;
+}) {
   const camera = useCamera();
   const [messages, setMessages] = useState<Message[]>([WELCOME]);
   const [transcribing, setTranscribing] = useState(false);
@@ -75,7 +81,13 @@ export function InterviewRoom() {
         <Link href="/" className="text-sm font-semibold tracking-tight">
           HireVue AI
         </Link>
-        <span className="text-sm text-zinc-400">Practice interview</span>
+        {/* <span className="text-sm text-zinc-400">Practice interview</span> */}
+        <div className="flex items-center gap-4">
+          <span className="text-sm text-zinc-400">
+            Practice interview · {interviewTypeLabel(interviewType)}{" "}
+          </span>
+          <SignOutButton />
+        </div>
       </header>
 
       <main className="mx-auto grid w-full max-w-7xl flex-1 gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_380px]">

@@ -4,6 +4,7 @@ pydantic-settings>=2.4
 python-multipart>=0.0.9
 numpy>=1.26
 openai-whisper>=20240930  # speech-to-text; also installs torch
+pdfplumber>=0.11
 
 # AI / media pipeline. Uncomment as each feature is built (these are large installs).
 # transformers        # Llama via Hugging Face (weeks 5-6)
