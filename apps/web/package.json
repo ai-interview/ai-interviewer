@@ -3,13 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "setup:gaze": "node scripts/setup-gaze-assets.mjs",
+    "predev": "yarn setup:gaze",
     "dev": "next dev",
     "typecheck": "next typegen && tsc --noEmit",
+    "prebuild": "yarn setup:gaze",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.1.0",
     "next": "16.3.6",
     "react": "19.2.8",
     "react-dom": "19.2.8"
@@ -22,6 +27,8 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.6",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vite": "^8",
+    "vitest": "^5.0.3"
   }
 }

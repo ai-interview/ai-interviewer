@@ -6,3 +6,4 @@ build
 apps/api
 yarn.lock
 *.pdf
+apps/web/public/mediapipe

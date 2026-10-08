@@ -3,9 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { GazeDebugOverlay } from "@/components/interview/GazeDebugOverlay";
+import { GazeDebugPanel } from "@/components/interview/GazeDebugPanel";
 import { VideoTile } from "@/components/interview/VideoTile";
 import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import { useCamera } from "@/hooks/useCamera";
+import { useGazeDebug } from "@/hooks/useGazeDebug";
 import { transcribeAudio } from "@/lib/api";
 
 type Message = {
@@ -14,6 +17,9 @@ type Message = {
   text: string;
   meta?: string;
 };
+
+// The gaze debug tools are for tuning eye contact tracking; hide them in production.
+const SHOW_GAZE_DEBUG = process.env.NODE_ENV === "development";
 
 const WELCOME: Message = {
   id: 0,
@@ -30,6 +36,8 @@ function formatTime(ms: number) {
 
 export function InterviewRoom() {
   const camera = useCamera();
+  const [gazeDebugOn, setGazeDebugOn] = useState(false);
+  const gazeDebug = useGazeDebug(camera.stream, SHOW_GAZE_DEBUG && gazeDebugOn);
   const [messages, setMessages] = useState<Message[]>([WELCOME]);
   const [transcribing, setTranscribing] = useState(false);
   const nextId = useRef(1);
@@ -102,6 +110,18 @@ export function InterviewRoom() {
               label="You"
               stream={camera.stream}
               mirrored
+              overlay={
+                gazeDebugOn && (
+                  <GazeDebugOverlay
+                    frame={
+                      gazeDebug.tracking.status === "running"
+                        ? gazeDebug.tracking.frame
+                        : null
+                    }
+                    mirrored
+                  />
+                )
+              }
               placeholder={
                 <div className="flex flex-col items-center gap-3 text-zinc-400">
                   <CameraOffIcon className="h-10 w-10" />
@@ -164,6 +184,21 @@ export function InterviewRoom() {
                   </>
                 )}
               </button>
+
+              {SHOW_GAZE_DEBUG && (
+                <button
+                  type="button"
+                  onClick={() => setGazeDebugOn((on) => !on)}
+                  aria-pressed={gazeDebugOn}
+                  className={`h-12 rounded-full px-4 text-xs font-semibold transition ${
+                    gazeDebugOn
+                      ? "bg-amber-400 text-zinc-900 hover:bg-amber-300"
+                      : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                  }`}
+                >
+                  Gaze debug
+                </button>
+              )}
             </div>
 
             <LevelMeter active={recorder.isRecording} level={recorder.level} />
@@ -174,6 +209,10 @@ export function InterviewRoom() {
               </p>
             )}
           </div>
+
+          {gazeDebugOn && (
+            <GazeDebugPanel cameraOn={camera.isOn} debug={gazeDebug} />
+          )}
         </section>
 
         <aside className="flex min-h-80 flex-col rounded-2xl bg-zinc-900 ring-1 ring-white/10 lg:max-h-[calc(100vh-7rem)]">
