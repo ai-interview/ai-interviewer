@@ -3,20 +3,29 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { EyeContactReport } from "@/components/interview/EyeContactReport";
 import { GazeDebugOverlay } from "@/components/interview/GazeDebugOverlay";
 import { GazeDebugPanel } from "@/components/interview/GazeDebugPanel";
 import { VideoTile } from "@/components/interview/VideoTile";
 import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import { useCamera } from "@/hooks/useCamera";
 import { useGazeDebug } from "@/hooks/useGazeDebug";
+import { useGazeTracker } from "@/hooks/useGazeTracker";
 import { transcribeAudio } from "@/lib/api";
+import { formatTime } from "@/lib/format";
+import { summarizeGaze, type GazeTrack } from "@/lib/gaze/summarize";
 
-type Message = {
-  id: number;
-  kind: "interviewer" | "transcript" | "error";
-  text: string;
-  meta?: string;
-};
+type MessageBody =
+  | {
+      kind: "interviewer" | "transcript" | "error";
+      text: string;
+      meta?: string;
+    }
+  | { kind: "eye-contact"; tracks: GazeTrack[] };
+type Message = MessageBody & { id: number };
+
+// Skip the eye contact report when the camera barely ran during an answer.
+const MIN_TRACKED_MS = 1000;
 
 // The gaze debug tools are for tuning eye contact tracking; hide them in production.
 const SHOW_GAZE_DEBUG = process.env.NODE_ENV === "development";
@@ -27,13 +36,6 @@ const WELCOME: Message = {
   text: "Hi! When you're ready, press record and answer out loud. I'll write out what you said when you stop.",
 };
 
-function formatTime(ms: number) {
-  const totalSeconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-}
-
 export function InterviewRoom() {
   const camera = useCamera();
   const [gazeDebugOn, setGazeDebugOn] = useState(false);
@@ -42,13 +44,17 @@ export function InterviewRoom() {
   const [transcribing, setTranscribing] = useState(false);
   const nextId = useRef(1);
   const feedEndRef = useRef<HTMLDivElement>(null);
+  // The tracker needs the recorder's state and the recorder's stop callback
+  // needs the tracker, so the callback reaches the tracker through a ref.
+  const finishGazeRef = useRef<() => GazeTrack | null>(() => null);
 
-  const addMessage = useCallback((message: Omit<Message, "id">) => {
+  const addMessage = useCallback((message: MessageBody) => {
     setMessages((prev) => [...prev, { ...message, id: nextId.current++ }]);
   }, []);
 
   const handleRecorded = useCallback(
     async (audio: Blob) => {
+      const gazeTrack = finishGazeRef.current();
       setTranscribing(true);
       try {
         const result = await transcribeAudio(audio);
@@ -64,12 +70,23 @@ export function InterviewRoom() {
         });
       } finally {
         setTranscribing(false);
+        if (
+          gazeTrack &&
+          summarizeGaze([gazeTrack]).trackedMs >= MIN_TRACKED_MS
+        ) {
+          addMessage({ kind: "eye-contact", tracks: [gazeTrack] });
+        }
       }
     },
     [addMessage],
   );
 
   const recorder = useAudioRecorder(handleRecorded);
+  const gaze = useGazeTracker(camera.stream, recorder.isRecording);
+
+  useEffect(() => {
+    finishGazeRef.current = gaze.finish;
+  }, [gaze.finish]);
 
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -223,9 +240,13 @@ export function InterviewRoom() {
             className="flex-1 space-y-3 overflow-y-auto p-4"
             aria-live="polite"
           >
-            {messages.map((message) => (
-              <MessageBubble key={message.id} message={message} />
-            ))}
+            {messages.map((message) =>
+              message.kind === "eye-contact" ? (
+                <EyeContactReport key={message.id} tracks={message.tracks} />
+              ) : (
+                <MessageBubble key={message.id} message={message} />
+              ),
+            )}
             {transcribing && (
               <div className="animate-pulse text-sm text-zinc-400">
                 Transcribing your answer...
@@ -239,7 +260,11 @@ export function InterviewRoom() {
   );
 }
 
-function MessageBubble({ message }: { message: Message }) {
+function MessageBubble({
+  message,
+}: {
+  message: Extract<Message, { text: string }>;
+}) {
   const styles = {
     interviewer: "bg-indigo-500/10 text-indigo-100 ring-indigo-400/20",
     transcript: "bg-zinc-800 text-zinc-100 ring-white/10",

@@ -34,3 +34,19 @@ export const MIN_STATE_MS = 300;
  * calibration absorbs the error.
  */
 export const IRIS_RADIUS_RATIO = 0.4;
+
+/**
+ * Longest stretch a single analyzed frame can stand for. Gaps between frames
+ * longer than this (camera off, tab hidden) count as untracked time.
+ */
+export const MAX_FRAME_GAP_MS = 500;
+
+/** Time spent "away" only counts as a look-away once it lasts this long. */
+export const LOOK_AWAY_MIN_MS = 2000;
+
+/**
+ * Recommended share of time looking at the camera, as fractions (e.g.
+ * { min: 0.6, max: 0.8 }). Null until we research what's recommended for
+ * video interviews; the report shows "target TBD" meanwhile.
+ */
+export const TARGET_EYE_CONTACT: { min: number; max: number } | null = null;

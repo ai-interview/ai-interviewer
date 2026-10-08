@@ -14,6 +14,17 @@ export type LoadedLandmarker = {
 };
 
 let loading: Promise<LoadedLandmarker> | null = null;
+let lastTimestamp = 0;
+
+/**
+ * VIDEO mode requires strictly increasing timestamps per landmarker. The
+ * landmarker is shared, so two loops (e.g. recording + debug panel) could
+ * otherwise send the same animation-frame time.
+ */
+export function nextVideoTimestamp(now: number) {
+  lastTimestamp = Math.max(now, lastTimestamp + 1);
+  return lastTimestamp;
+}
 
 /**
  * Loads Face Landmarker once per page and shares it. The MediaPipe bundle is

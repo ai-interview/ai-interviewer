@@ -4,7 +4,11 @@ import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import { useEffect, useRef, useState } from "react";
 
 import { extractFeatures, type GazeFeatures } from "@/lib/gaze/features";
-import { loadFaceLandmarker, type Delegate } from "@/lib/gaze/landmarker";
+import {
+  loadFaceLandmarker,
+  nextVideoTimestamp,
+  type Delegate,
+} from "@/lib/gaze/landmarker";
 
 // ~15 checks per second is plenty for eye contact and keeps CPU use low.
 const DETECT_INTERVAL_MS = 1000 / 15;
@@ -80,7 +84,7 @@ export function useFaceLandmarks(
           const started = performance.now();
           let result;
           try {
-            result = landmarker.detectForVideo(video, now);
+            result = landmarker.detectForVideo(video, nextVideoTimestamp(now));
           } catch (e) {
             if (rafId !== null) cancelAnimationFrame(rafId);
             setState({
