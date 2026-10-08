@@ -40,7 +40,9 @@ async function saveResume(file: File, text: string) {
   const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
   const { error: uploadError } = await supabase.storage
     .from("resumes")
-    .upload(path, file, { contentType: file.type || "application/octet-stream" });
+    .upload(path, file, {
+      contentType: file.type || "application/octet-stream",
+    });
   if (uploadError) throw uploadError;
 
   const { error: insertError } = await supabase
