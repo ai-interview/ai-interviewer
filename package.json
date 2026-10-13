@@ -13,7 +13,7 @@
     "build": "yarn workspace @ai-interviewer/web build",
     "lint": "yarn workspace @ai-interviewer/web lint && yarn workspace @ai-interviewer/api lint",
     "typecheck": "yarn workspace @ai-interviewer/web typecheck",
-    "test": "yarn workspace @ai-interviewer/api test",
+    "test": "yarn workspace @ai-interviewer/web test && yarn workspace @ai-interviewer/api test",
     "format": "prettier --write . && yarn workspace @ai-interviewer/api format",
     "format:check": "prettier --check ."
   },

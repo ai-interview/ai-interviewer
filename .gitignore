@@ -27,6 +27,8 @@ yarn-debug.log*
 yarn-error.log*
 
 # ---- Next.js ----
+# MediaPipe WASM + model, copied/downloaded by apps/web/scripts/setup-gaze-assets.mjs
+apps/web/public/mediapipe/
 .next/
 out/
 build/

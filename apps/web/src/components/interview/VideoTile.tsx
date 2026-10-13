@@ -8,6 +8,8 @@ type VideoTileProps = {
   mirrored?: boolean;
   placeholder: ReactNode;
   badge?: ReactNode;
+  /** Drawn over the video (only while a stream is showing). */
+  overlay?: ReactNode;
 };
 
 export function VideoTile({
@@ -16,6 +18,7 @@ export function VideoTile({
   mirrored,
   placeholder,
   badge,
+  overlay,
 }: VideoTileProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -26,13 +29,16 @@ export function VideoTile({
   return (
     <div className="relative aspect-video overflow-hidden rounded-2xl bg-zinc-900 ring-1 ring-white/10">
       {stream ? (
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          className={`h-full w-full object-cover ${mirrored ? "-scale-x-100" : ""}`}
-        />
+        <>
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            className={`h-full w-full object-cover ${mirrored ? "-scale-x-100" : ""}`}
+          />
+          {overlay}
+        </>
       ) : (
         <div className="flex h-full w-full items-center justify-center">
           {placeholder}
