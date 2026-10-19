@@ -3,19 +3,34 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { EyeContactReport } from "@/components/interview/EyeContactReport";
+import { GazeDebugOverlay } from "@/components/interview/GazeDebugOverlay";
+import { GazeDebugPanel } from "@/components/interview/GazeDebugPanel";
 import { VideoTile } from "@/components/interview/VideoTile";
 import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import { useCamera } from "@/hooks/useCamera";
+import { useGazeDebug } from "@/hooks/useGazeDebug";
+import { useGazeTracker } from "@/hooks/useGazeTracker";
 import { transcribeAudio } from "@/lib/api";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { interviewTypeLabel, type InterviewTypeId } from "@/lib/interviewTypes";
+import { formatTime } from "@/lib/format";
+import { summarizeGaze, type GazeTrack } from "@/lib/gaze/summarize";
 
-type Message = {
-  id: number;
-  kind: "interviewer" | "transcript" | "error";
-  text: string;
-  meta?: string;
-};
+type MessageBody =
+  | {
+      kind: "interviewer" | "transcript" | "error";
+      text: string;
+      meta?: string;
+    }
+  | { kind: "eye-contact"; tracks: GazeTrack[] };
+type Message = MessageBody & { id: number };
+
+// Skip the eye contact report when the camera barely ran during an answer.
+const MIN_TRACKED_MS = 1000;
+
+// The gaze debug tools are for tuning eye contact tracking; hide them in production.
+const SHOW_GAZE_DEBUG = process.env.NODE_ENV === "development";
 
 const WELCOME: Message = {
   id: 0,
@@ -35,18 +50,25 @@ export function InterviewRoom({
 }: {
   interviewType: InterviewTypeId;
 }) {
+export function InterviewRoom() {
   const camera = useCamera();
+  const [gazeDebugOn, setGazeDebugOn] = useState(false);
+  const gazeDebug = useGazeDebug(camera.stream, SHOW_GAZE_DEBUG && gazeDebugOn);
   const [messages, setMessages] = useState<Message[]>([WELCOME]);
   const [transcribing, setTranscribing] = useState(false);
   const nextId = useRef(1);
   const feedEndRef = useRef<HTMLDivElement>(null);
+  // The tracker needs the recorder's state and the recorder's stop callback
+  // needs the tracker, so the callback reaches the tracker through a ref.
+  const finishGazeRef = useRef<() => GazeTrack | null>(() => null);
 
-  const addMessage = useCallback((message: Omit<Message, "id">) => {
+  const addMessage = useCallback((message: MessageBody) => {
     setMessages((prev) => [...prev, { ...message, id: nextId.current++ }]);
   }, []);
 
   const handleRecorded = useCallback(
     async (audio: Blob) => {
+      const gazeTrack = finishGazeRef.current();
       setTranscribing(true);
       try {
         const result = await transcribeAudio(audio);
@@ -62,12 +84,23 @@ export function InterviewRoom({
         });
       } finally {
         setTranscribing(false);
+        if (
+          gazeTrack &&
+          summarizeGaze([gazeTrack]).trackedMs >= MIN_TRACKED_MS
+        ) {
+          addMessage({ kind: "eye-contact", tracks: [gazeTrack] });
+        }
       }
     },
     [addMessage],
   );
 
   const recorder = useAudioRecorder(handleRecorded);
+  const gaze = useGazeTracker(camera.stream, recorder.isRecording);
+
+  useEffect(() => {
+    finishGazeRef.current = gaze.finish;
+  }, [gaze.finish]);
 
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -114,6 +147,18 @@ export function InterviewRoom({
               label="You"
               stream={camera.stream}
               mirrored
+              overlay={
+                gazeDebugOn && (
+                  <GazeDebugOverlay
+                    frame={
+                      gazeDebug.tracking.status === "running"
+                        ? gazeDebug.tracking.frame
+                        : null
+                    }
+                    mirrored
+                  />
+                )
+              }
               placeholder={
                 <div className="flex flex-col items-center gap-3 text-zinc-400">
                   <CameraOffIcon className="h-10 w-10" />
@@ -176,6 +221,21 @@ export function InterviewRoom({
                   </>
                 )}
               </button>
+
+              {SHOW_GAZE_DEBUG && (
+                <button
+                  type="button"
+                  onClick={() => setGazeDebugOn((on) => !on)}
+                  aria-pressed={gazeDebugOn}
+                  className={`h-12 rounded-full px-4 text-xs font-semibold transition ${
+                    gazeDebugOn
+                      ? "bg-amber-400 text-zinc-900 hover:bg-amber-300"
+                      : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                  }`}
+                >
+                  Gaze debug
+                </button>
+              )}
             </div>
 
             <LevelMeter active={recorder.isRecording} level={recorder.level} />
@@ -186,6 +246,10 @@ export function InterviewRoom({
               </p>
             )}
           </div>
+
+          {gazeDebugOn && (
+            <GazeDebugPanel cameraOn={camera.isOn} debug={gazeDebug} />
+          )}
         </section>
 
         <aside className="flex min-h-80 flex-col rounded-2xl bg-zinc-900 ring-1 ring-white/10 lg:max-h-[calc(100vh-7rem)]">
@@ -196,9 +260,13 @@ export function InterviewRoom({
             className="flex-1 space-y-3 overflow-y-auto p-4"
             aria-live="polite"
           >
-            {messages.map((message) => (
-              <MessageBubble key={message.id} message={message} />
-            ))}
+            {messages.map((message) =>
+              message.kind === "eye-contact" ? (
+                <EyeContactReport key={message.id} tracks={message.tracks} />
+              ) : (
+                <MessageBubble key={message.id} message={message} />
+              ),
+            )}
             {transcribing && (
               <div className="animate-pulse text-sm text-zinc-400">
                 Transcribing your answer...
@@ -212,7 +280,11 @@ export function InterviewRoom({
   );
 }
 
-function MessageBubble({ message }: { message: Message }) {
+function MessageBubble({
+  message,
+}: {
+  message: Extract<Message, { text: string }>;
+}) {
   const styles = {
     interviewer: "bg-indigo-500/10 text-indigo-100 ring-indigo-400/20",
     transcript: "bg-zinc-800 text-zinc-100 ring-white/10",

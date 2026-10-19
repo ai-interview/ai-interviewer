@@ -75,6 +75,11 @@ yarn dev
 - Recordings stop automatically after 5 minutes, and uploads are capped at `MAX_UPLOAD_MB`.
 - Browsers only allow camera and mic access on `localhost` or HTTPS.
 
+**Eye contact tracking** (in progress): runs entirely in the browser with MediaPipe Face Landmarker, so video never leaves the user's device. Only the gaze numbers are kept.
+
+- `yarn dev` and `yarn build` first run `setup:gaze`, which copies the MediaPipe WASM files out of `node_modules` and downloads the model (about 3.7 MB, checked against a SHA-256 hash) into `apps/web/public/mediapipe/`. That folder is gitignored. The first run needs internet access.
+- In development, a **Gaze debug** button appears next to the record button. It overlays face landmarks on your camera preview and shows live head angles and iris offsets. Its capture buttons record a few seconds of labelled samples ("camera", "screen", "away") and show the mean ± SD for each label, which we're using to choose the default thresholds. The button is hidden in production builds.
+
 ## Scripts (run from repo root)
 
 | Command          | What it does                                             |
@@ -84,7 +89,7 @@ yarn dev
 | `yarn build`     | Production build of the web app                          |
 | `yarn lint`      | ESLint (web) + Ruff (api)                                |
 | `yarn typecheck` | TypeScript type check                                    |
-| `yarn test`      | Backend tests (pytest)                                   |
+| `yarn test`      | Web tests (Vitest) + backend tests (pytest)              |
 | `yarn format`    | Auto-format with Prettier (web) and Ruff (api)           |
 
 To add dependencies:

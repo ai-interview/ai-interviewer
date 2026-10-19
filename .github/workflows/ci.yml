@@ -18,6 +18,7 @@ jobs:
       - run: yarn format:check
       - run: yarn workspace @ai-interviewer/web lint
       - run: yarn typecheck
+      - run: yarn workspace @ai-interviewer/web test
       - run: yarn build
 
   api:
