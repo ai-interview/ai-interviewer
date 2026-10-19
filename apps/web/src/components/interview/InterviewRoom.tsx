@@ -12,6 +12,8 @@ import { useCamera } from "@/hooks/useCamera";
 import { useGazeDebug } from "@/hooks/useGazeDebug";
 import { useGazeTracker } from "@/hooks/useGazeTracker";
 import { transcribeAudio } from "@/lib/api";
+import { SignOutButton } from "@/components/auth/SignOutButton";
+import { interviewTypeLabel, type InterviewTypeId } from "@/lib/interviewTypes";
 import { formatTime } from "@/lib/format";
 import { summarizeGaze, type GazeTrack } from "@/lib/gaze/summarize";
 
@@ -36,6 +38,18 @@ const WELCOME: Message = {
   text: "Hi! When you're ready, press record and answer out loud. I'll write out what you said when you stop.",
 };
 
+function formatTime(ms: number) {
+  const totalSeconds = Math.floor(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
+
+export function InterviewRoom({
+  interviewType,
+}: {
+  interviewType: InterviewTypeId;
+}) {
 export function InterviewRoom() {
   const camera = useCamera();
   const [gazeDebugOn, setGazeDebugOn] = useState(false);
@@ -100,7 +114,13 @@ export function InterviewRoom() {
         <Link href="/" className="text-sm font-semibold tracking-tight">
           HireVue AI
         </Link>
-        <span className="text-sm text-zinc-400">Practice interview</span>
+        {/* <span className="text-sm text-zinc-400">Practice interview</span> */}
+        <div className="flex items-center gap-4">
+          <span className="text-sm text-zinc-400">
+            Practice interview · {interviewTypeLabel(interviewType)}{" "}
+          </span>
+          <SignOutButton />
+        </div>
       </header>
 
       <main className="mx-auto grid w-full max-w-7xl flex-1 gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_380px]">

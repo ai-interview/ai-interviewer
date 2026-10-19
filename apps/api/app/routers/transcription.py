@@ -1,7 +1,10 @@
-from fastapi import APIRouter, HTTPException, UploadFile
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
+from app.auth import require_user_id
 from app.config import get_settings
 from app.services import transcription
 
@@ -22,7 +25,10 @@ class TranscriptionResponse(BaseModel):
 
 
 @router.post("/transcribe", response_model=TranscriptionResponse)
-async def transcribe(audio: UploadFile) -> TranscriptionResponse:
+async def transcribe(
+    audio: UploadFile,
+    _user_id: Annotated[str, Depends(require_user_id)],
+) -> TranscriptionResponse:
     data = await audio.read()
     if not data:
         raise HTTPException(status_code=400, detail="Empty audio upload.")

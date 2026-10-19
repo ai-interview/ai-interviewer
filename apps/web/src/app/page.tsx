@@ -35,7 +35,8 @@ export default function Home() {
 
       <div className="mt-10">
         <Link
-          href="/interview"
+          // href="/interview"
+          href="/start"
           className="inline-block rounded-full bg-foreground px-6 py-3 text-sm font-medium text-background transition hover:opacity-90"
         >
           Start practicing
