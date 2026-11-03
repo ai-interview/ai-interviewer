@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { AppHeader } from "@/components/AppHeader";
 import { EyeContactReport } from "@/components/interview/EyeContactReport";
 import { GazeDebugOverlay } from "@/components/interview/GazeDebugOverlay";
 import { GazeDebugPanel } from "@/components/interview/GazeDebugPanel";
@@ -12,9 +12,9 @@ import { useCamera } from "@/hooks/useCamera";
 import { useGazeDebug } from "@/hooks/useGazeDebug";
 import { useGazeTracker } from "@/hooks/useGazeTracker";
 import { transcribeAudio } from "@/lib/api";
-import { SignOutButton } from "@/components/auth/SignOutButton";
 import { interviewTypeLabel, type InterviewTypeId } from "@/lib/interviewTypes";
 import { formatTime } from "@/lib/format";
+import type { GazeCenter } from "@/lib/gaze/classify";
 import { summarizeGaze, type GazeTrack } from "@/lib/gaze/summarize";
 
 type MessageBody =
@@ -38,20 +38,19 @@ const WELCOME: Message = {
   text: "Hi! When you're ready, press record and answer out loud. I'll write out what you said when you stop.",
 };
 
-function formatTime(ms: number) {
-  const totalSeconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-}
-
 export function InterviewRoom({
   interviewType,
+  cameraOnStart,
+  showEyeContact,
+  gazeCenter,
 }: {
   interviewType: InterviewTypeId;
+  cameraOnStart: boolean;
+  showEyeContact: boolean;
+  /** The user's eye contact calibration; the defaults apply without one. */
+  gazeCenter?: GazeCenter;
 }) {
-export function InterviewRoom() {
-  const camera = useCamera();
+  const camera = useCamera(cameraOnStart);
   const [gazeDebugOn, setGazeDebugOn] = useState(false);
   const gazeDebug = useGazeDebug(camera.stream, SHOW_GAZE_DEBUG && gazeDebugOn);
   const [messages, setMessages] = useState<Message[]>([WELCOME]);
@@ -85,6 +84,7 @@ export function InterviewRoom() {
       } finally {
         setTranscribing(false);
         if (
+          showEyeContact &&
           gazeTrack &&
           summarizeGaze([gazeTrack]).trackedMs >= MIN_TRACKED_MS
         ) {
@@ -92,11 +92,15 @@ export function InterviewRoom() {
         }
       }
     },
-    [addMessage],
+    [addMessage, showEyeContact],
   );
 
   const recorder = useAudioRecorder(handleRecorded);
-  const gaze = useGazeTracker(camera.stream, recorder.isRecording);
+  const gaze = useGazeTracker(
+    camera.stream,
+    showEyeContact && recorder.isRecording,
+    gazeCenter,
+  );
 
   useEffect(() => {
     finishGazeRef.current = gaze.finish;
@@ -110,18 +114,11 @@ export function InterviewRoom() {
 
   return (
     <div className="flex min-h-full flex-1 flex-col bg-zinc-950 text-zinc-100">
-      <header className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
-        <Link href="/" className="text-sm font-semibold tracking-tight">
-          HireVue AI
-        </Link>
-        {/* <span className="text-sm text-zinc-400">Practice interview</span> */}
-        <div className="flex items-center gap-4">
-          <span className="text-sm text-zinc-400">
-            Practice interview · {interviewTypeLabel(interviewType)}{" "}
-          </span>
-          <SignOutButton />
-        </div>
-      </header>
+      <AppHeader>
+        <span className="hidden text-sm text-zinc-400 sm:inline">
+          Practice interview · {interviewTypeLabel(interviewType)}
+        </span>
+      </AppHeader>
 
       <main className="mx-auto grid w-full max-w-7xl flex-1 gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <section className="flex flex-col gap-4">
