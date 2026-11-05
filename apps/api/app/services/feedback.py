@@ -1,6 +1,7 @@
 """STAR-method coaching on a transcribed interview answer."""
 
 import json
+import logging
 import re
 
 from app.services import llm
@@ -11,6 +12,8 @@ STAR_STATUSES = {"clear", "partial", "missing"}
 MAX_POINTS = 4
 MAX_RESUME_SUGGESTIONS = 2
 MAX_FEEDBACK_TOKENS = 1000
+
+logger = logging.getLogger(__name__)
 
 
 class FeedbackError(Exception):
@@ -97,7 +100,11 @@ def generate_feedback(
 ) -> dict:
     messages = build_messages(interview_type, question, competencies, transcript, resume_profile)
     raw_response = llm.generate(messages, MAX_FEEDBACK_TOKENS)
-    return parse_feedback(raw_response, resume_profile)
+    try:
+        return parse_feedback(raw_response, resume_profile)
+    except FeedbackError:
+        logger.warning("Unusable feedback from the model: %r", raw_response)
+        raise
 
 
 def parse_feedback(raw_response: str, resume_profile: dict | None) -> dict:
@@ -113,7 +120,13 @@ def parse_feedback(raw_response: str, resume_profile: dict | None) -> dict:
     raw_star = parsed.get("star") if isinstance(parsed.get("star"), dict) else {}
     star = {}
     for part in STAR_PARTS:
-        item = raw_star.get(part) if isinstance(raw_star.get(part), dict) else {}
+        item = raw_star.get(part)
+        # Small models sometimes flatten a part to just its note. Without a status,
+        # "partial" is the safe guess: the part is mentioned, but unjudged.
+        if isinstance(item, str):
+            item = {"status": "partial" if _text(item) else "missing", "note": item}
+        elif not isinstance(item, dict):
+            item = {}
         status = _text(item.get("status")).lower()
         star[part] = {
             "status": status if status in STAR_STATUSES else "missing",

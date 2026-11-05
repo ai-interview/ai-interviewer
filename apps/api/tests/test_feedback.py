@@ -145,6 +145,20 @@ def test_parse_feedback_drops_suggestions_without_resume() -> None:
     assert feedback_service.parse_feedback(raw, None)["resume_suggestions"] == []
 
 
+def test_parse_feedback_accepts_flattened_star_parts() -> None:
+    star = {"situation": "Deploys kept failing.", "task": "", "action": "Wrote a check.", "result": 3}
+    raw = json.dumps({"star": star, "strengths": [], "improvements": []})
+
+    result = feedback_service.parse_feedback(raw, None)
+
+    assert result["star"] == {
+        "situation": {"status": "partial", "note": "Deploys kept failing."},
+        "task": {"status": "missing", "note": ""},
+        "action": {"status": "partial", "note": "Wrote a check."},
+        "result": {"status": "missing", "note": ""},
+    }
+
+
 def test_parse_feedback_rejects_invalid_reply() -> None:
     with pytest.raises(feedback_service.FeedbackError):
         feedback_service.parse_feedback("Sorry, I can't help with that.", PROFILE)
