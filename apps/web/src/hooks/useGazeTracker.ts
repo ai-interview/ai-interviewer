@@ -6,8 +6,10 @@ import { useFaceLandmarks, type FaceFrame } from "@/hooks/useFaceLandmarks";
 import {
   classifyGaze,
   createGazeSmoother,
+  type GazeCenter,
   type GazeSmoother,
 } from "@/lib/gaze/classify";
+import { DEFAULT_CENTER } from "@/lib/gaze/config";
 import { loadFaceLandmarker } from "@/lib/gaze/landmarker";
 import {
   buildTrack,
@@ -25,21 +27,32 @@ type Session = {
  * Tracks where the user looks while `recording` is true. Call `finish()` when
  * the recording stops to get that answer's GazeTrack. Turning the camera off
  * mid-answer leaves an untracked gap rather than counting as looking away.
+ * `center` is the user's calibration, if they have one.
  */
-export function useGazeTracker(stream: MediaStream | null, recording: boolean) {
+export function useGazeTracker(
+  stream: MediaStream | null,
+  recording: boolean,
+  center: GazeCenter = DEFAULT_CENTER,
+) {
   const sessionRef = useRef<Session | null>(null);
 
-  const onFrame = useCallback((frame: FaceFrame) => {
-    const session = sessionRef.current;
-    if (!session || frame.timestamp < session.startedAt) return;
-    const state = session.smoother(
-      frame.timestamp,
-      classifyGaze(frame.features),
-    );
-    if (state) {
-      session.samples.push({ t: frame.timestamp - session.startedAt, state });
-    }
-  }, []);
+  const onFrame = useCallback(
+    (frame: FaceFrame) => {
+      const session = sessionRef.current;
+      if (!session || frame.timestamp < session.startedAt) return;
+      const state = session.smoother(
+        frame.timestamp,
+        classifyGaze(frame.features, center),
+      );
+      if (state) {
+        session.samples.push({
+          t: frame.timestamp - session.startedAt,
+          state,
+        });
+      }
+    },
+    [center],
+  );
 
   const tracking = useFaceLandmarks(stream, recording, onFrame);
 

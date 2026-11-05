@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Pages that need a logged-in user. Add more here later (e.g. "/dashboard").
-const PROTECTED_PREFIXES = ["/start", "/interview"];
+const PROTECTED_PREFIXES = ["/start", "/interview", "/settings"];
 // Pages a logged-in user has no reason to see.
 const AUTH_PAGES = ["/login", "/signup"];
 

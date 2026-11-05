@@ -50,3 +50,12 @@ export const LOOK_AWAY_MIN_MS = 2000;
  * video interviews; the report shows "target TBD" meanwhile.
  */
 export const TARGET_EYE_CONTACT: { min: number; max: number } | null = null;
+
+/** How long the settings calibration records the user looking at the camera. */
+export const CALIBRATION_MS = 3000;
+
+/**
+ * Usable frames (face found, not blinking) a calibration needs. The capture
+ * gets about 45 at 15 fps, so this allows for blinks and dropped frames.
+ */
+export const CALIBRATION_MIN_FRAMES = 15;

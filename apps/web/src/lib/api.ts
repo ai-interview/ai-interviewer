@@ -63,9 +63,24 @@ export async function transcribeAudio(audio: Blob): Promise<Transcription> {
   return response.json();
 }
 
+// The resume condensed by the API for interview feedback (see apps/api/app/services/resume.py).
+export type ResumeProfile = {
+  summary: string;
+  skills: string[];
+  education: string[];
+  experiences: {
+    title: string;
+    organization: string;
+    dates: string;
+    highlights: string[];
+    competencies: string[];
+  }[];
+};
+
 export type ResumeParse = {
   text: string;
   interview_type: string;
+  profile: ResumeProfile | null;
 };
 
 export async function parseResume(file: File): Promise<ResumeParse> {

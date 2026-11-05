@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
@@ -8,14 +9,31 @@ from app.auth import require_user_id
 from app.config import get_settings
 from app.services import resume as resume_service
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["resume"])
 PDF_MIME = "application/pdf"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
+class ResumeExperience(BaseModel):
+    title: str
+    organization: str
+    dates: str
+    highlights: list[str]
+    competencies: list[str]
+
+
+class ResumeProfile(BaseModel):
+    summary: str
+    skills: list[str]
+    education: list[str]
+    experiences: list[ResumeExperience]
+
+
 class ResumeParseResponse(BaseModel):
     text: str
     interview_type: str
+    profile: ResumeProfile | None
 
 
 def is_docx(resume: UploadFile) -> bool:
@@ -50,11 +68,13 @@ async def parse_resume(
         )
 
     try:
-        interview_type = await run_in_threadpool(resume_service.classify_with_llm, text)
+        analysis = await run_in_threadpool(resume_service.analyze_with_llm, text)
     except resume_service.ResumeClassificationError as exc:
+        # The user sees a generic message, so keep the real cause in the server log.
+        logger.exception("Resume analysis failed")
         raise HTTPException(
             status_code=503,
             detail="Resume analysis is temporarily unavailable. Please try again later.",
         ) from exc
 
-    return ResumeParseResponse(text=text, interview_type=interview_type)
+    return ResumeParseResponse(text=text, **analysis)
