@@ -147,9 +147,7 @@ export function ResumeSettings({
       {current ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-zinc-800/60 px-4 py-3 ring-1 ring-white/10">
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium">
-              Your resume
-            </p>
+            <p className="truncate text-sm font-medium">Your resume</p>
             {current.createdAt && (
               <p className="text-xs text-zinc-400" suppressHydrationWarning>
                 Uploaded {new Date(current.createdAt).toLocaleDateString()}

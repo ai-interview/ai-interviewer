@@ -23,9 +23,7 @@ export default async function InterviewPage({
   return (
     <InterviewRoom
       interviewType={
-        isInterviewType(type)
-          ? type
-          : (profile.interviewTypes[0] ?? "general")
+        isInterviewType(type) ? type : (profile.interviewTypes[0] ?? "general")
       }
       cameraOnStart={profile.cameraOnStart}
       showEyeContact={profile.showEyeContact}

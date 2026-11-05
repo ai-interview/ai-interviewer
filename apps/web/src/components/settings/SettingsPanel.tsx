@@ -53,8 +53,7 @@ export function SettingsPanel({
   const [showEyeContact, setShowEyeContact] = useState(profile.showEyeContact);
   const [prefsError, setPrefsError] = useState<string | null>(null);
 
-  const typesDirty =
-    sortTypes(types).join() !== sortTypes(savedTypes).join();
+  const typesDirty = sortTypes(types).join() !== sortTypes(savedTypes).join();
 
   async function save(changes: Partial<Profile>) {
     await saveProfile(createClient(), userId, changes);
