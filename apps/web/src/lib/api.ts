@@ -110,3 +110,48 @@ export async function parseResume(file: File): Promise<ResumeParse> {
 
   return response.json();
 }
+
+export type StarStatus = "clear" | "partial" | "missing";
+export type StarPart = { status: StarStatus; note: string };
+
+// STAR coaching on one answer (see apps/api/app/services/feedback.py).
+export type Feedback = {
+  star: Record<"situation" | "task" | "action" | "result", StarPart>;
+  strengths: string[];
+  improvements: string[];
+  resume_suggestions: { title: string; organization: string; reason: string }[];
+  used_resume: boolean;
+};
+
+export async function getFeedback(request: {
+  interview_type: string;
+  question: string;
+  competencies: string[];
+  transcript: string;
+}): Promise<Feedback> {
+  const headers = await getAuthorizationHeaders();
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/feedback`, {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    });
+  } catch {
+    throw new Error(
+      `Couldn't reach the API at ${API_URL}. Is the backend running (yarn dev:api)?`,
+    );
+  }
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(
+      typeof body?.detail === "string"
+        ? body.detail
+        : `Feedback failed (${response.status}).`,
+    );
+  }
+
+  return response.json();
+}

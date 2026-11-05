@@ -1,13 +1,13 @@
 import io
 import json
 import re
-from functools import lru_cache
 
 import pdfplumber
-import torch
 from docx import Document
+from supabase import ClientOptions, create_client
 
 from app.config import get_settings
+from app.services import llm
 
 DEFAULT_TYPE = "general"
 ALLOWED_INTERVIEW_TYPES = {
@@ -72,33 +72,9 @@ def extract_docx_text(data: bytes) -> str:
     return "\n".join(part for part in [*paragraphs, *table_rows] if part).strip()
 
 
-@lru_cache
-def get_llm():
-    """Load Llama once per API process instead of once per resume upload."""
-    try:
-        from transformers import AutoModelForCausalLM, AutoTokenizer
-
-        settings = get_settings()
-        tokenizer = AutoTokenizer.from_pretrained(
-            settings.llm_model_id,
-            token=settings.hf_token or None,
-        )
-        model = AutoModelForCausalLM.from_pretrained(
-            settings.llm_model_id,
-            token=settings.hf_token or None,
-            torch_dtype="auto",
-            device_map="auto",
-        )
-        model.eval()
-        return tokenizer, model
-    except Exception as exc:
-        raise ResumeClassificationError("The resume analysis model is unavailable.") from exc
-
-
 def analyze_with_llm(text: str) -> dict:
     """Pick an interview track and condense the resume into a profile the interviewer can use."""
     settings = get_settings()
-    tokenizer, model = get_llm()
     prompt = f"""You read a candidate resume and return two things:
 1. The single interview track that best fits the candidate.
 2. A condensed profile an interview coach will use to give advice on the
@@ -161,25 +137,9 @@ Resume:
     ]
 
     try:
-        rendered_prompt = tokenizer.apply_chat_template(
-            messages,
-            tokenize=False,
-            add_generation_prompt=True,
-        )
-        inputs = tokenizer(rendered_prompt, return_tensors="pt").to(model.device)
-
-        with torch.inference_mode():
-            output = model.generate(
-                **inputs,
-                max_new_tokens=MAX_ANALYSIS_TOKENS,
-                do_sample=False,
-                pad_token_id=tokenizer.eos_token_id,
-            )
-    except Exception as exc:
+        raw_response = llm.generate(messages, MAX_ANALYSIS_TOKENS)
+    except llm.LLMUnavailableError as exc:
         raise ResumeClassificationError("The resume analysis model is unavailable.") from exc
-
-    generated_tokens = output[0][inputs["input_ids"].shape[1] :]
-    raw_response = tokenizer.decode(generated_tokens, skip_special_tokens=True).strip()
     return parse_analysis(raw_response, text)
 
 
@@ -283,3 +243,19 @@ def format_resume_context(profile: dict) -> str:
         lines.append(f"{i}. {heading}")
         lines.extend(f"   - {h}" for h in exp.get("highlights", []))
     return "\n".join(lines)
+
+
+def load_latest_profile(access_token: str) -> dict | None:
+    """Fetch the caller's newest resume profile, querying as them so RLS applies."""
+    settings = get_settings()
+    client = create_client(
+        settings.supabase_url,
+        settings.supabase_publishable_key,
+        options=ClientOptions(headers={"Authorization": f"Bearer {access_token}"}),
+    )
+    response = (
+        client.table("resumes").select("profile").order("created_at", desc=True).limit(1).execute()
+    )
+    rows = response.data or []
+    profile = rows[0].get("profile") if rows else None
+    return profile if isinstance(profile, dict) else None

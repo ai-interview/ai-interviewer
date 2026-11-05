@@ -154,11 +154,11 @@ export function EyeContactReport({ tracks }: { tracks: GazeTrack[] }) {
             ))}
           </ul>
 
-          <p className="text-xs text-zinc-500">
-            A rough estimate: camera position and screen size affect it.
-            {summary.ms.untracked >= 1000 &&
-              ` The camera was off for ${seconds(summary.ms.untracked)}.`}
-          </p>
+          {summary.ms.untracked >= 1000 && (
+            <p className="text-xs text-zinc-500">
+              The camera was off for {seconds(summary.ms.untracked)}.
+            </p>
+          )}
 
           <ReportTable tracks={tracks} />
         </>

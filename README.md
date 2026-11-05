@@ -69,6 +69,10 @@ yarn dev
 
 ## Features so far
 
+**Interview flow** (`/start` → `/interview` → `/interview/complete`): the user picks an interview type, which unlocks its behavioral questions (`apps/web/src/lib/questions.ts`: each type's own questions, then ones shared by every type). In the interview, the AI interviewer introduces itself and asks the question, with a typing indicator between messages; recording unlocks once the question is asked. After the answer is transcribed, the completion page shows eye contact stats (or "Camera was not used") and STAR feedback from `POST /feedback`. The transcript and gaze track are handed to that page through `sessionStorage`, so gaze data stays in the browser.
+
+- `POST /feedback` runs the same Llama model as resume analysis. It looks at the Situation, Task, Action, and Result, lists strengths and things to improve (no score), and can suggest a better-fitting experience from the user's newest resume profile. The API reads that profile from Supabase using the user's own token, so RLS still applies.
+
 **Voice transcription** (`/interview`): the user records an answer in the browser (MediaRecorder; webm/opus, or mp4 on Safari) and the frontend uploads it to `POST /transcribe`. The API decodes it to 16 kHz mono with FFmpeg and transcribes it with Whisper, then the transcript appears in the interviewer panel. The camera can be toggled on and off, and the AI interviewer tile is a placeholder for now.
 
 - The Whisper model size is set by `WHISPER_MODEL` (`tiny` / `base` / `small` / `medium` / `large`). The first request downloads the model (about 140 MB for `base`) to `~/.cache/whisper`, so it's slow; later requests are much faster.
