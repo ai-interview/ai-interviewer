@@ -146,7 +146,12 @@ def test_parse_feedback_drops_suggestions_without_resume() -> None:
 
 
 def test_parse_feedback_accepts_flattened_star_parts() -> None:
-    star = {"situation": "Deploys kept failing.", "task": "", "action": "Wrote a check.", "result": 3}
+    star = {
+        "situation": "Deploys kept failing.",
+        "task": "",
+        "action": "Wrote a check.",
+        "result": 3,
+    }
     raw = json.dumps({"star": star, "strengths": [], "improvements": []})
 
     result = feedback_service.parse_feedback(raw, None)
