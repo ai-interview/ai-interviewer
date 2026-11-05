@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { AppHeader } from "@/components/AppHeader";
+import { InterviewPicker } from "@/components/start/InterviewPicker";
 import { INTERVIEW_TYPES } from "@/lib/interviewTypes";
 import { loadProfile } from "@/lib/profile";
 import { loadResumes } from "@/lib/resume";
@@ -33,27 +34,13 @@ export default async function StartPage() {
           {name ? `Hi, ${name}!` : "Welcome!"}
         </h1>
         <p className="mt-2 mb-8 text-zinc-400">
-          Pick an interview to start practicing.
+          Pick an interview and a question to start practicing.
         </p>
 
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {choices.map((type) => (
-            <li key={type.id}>
-              <Link
-                href={`/interview?type=${type.id}`}
-                className="flex items-center justify-between rounded-2xl bg-zinc-900 px-5 py-4 text-sm font-medium ring-1 ring-white/10 transition hover:bg-zinc-800 hover:ring-indigo-400/60"
-              >
-                {type.label}
-                <span aria-hidden className="text-indigo-300">
-                  →
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <InterviewPicker choices={choices} />
 
         {(profile.interviewTypes.length === 0 || resumes.length === 0) && (
-          <p className="mt-8 text-sm text-zinc-400">
+          <p className="mt-10 text-sm text-zinc-400">
             {resumes.length === 0
               ? "Upload your resume and choose your interview types in "
               : "Choose the interview types you care about in "}

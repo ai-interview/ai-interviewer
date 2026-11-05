@@ -23,6 +23,17 @@ def get_supabase_auth_client():
     return create_client(settings.supabase_url, settings.supabase_publishable_key)
 
 
+def bearer_token(authorization: str) -> str:
+    """Pull the token out of an `Authorization: Bearer <token>` header."""
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Expected a Bearer token.",
+        )
+    return token
+
+
 def require_user_id(authorization: Annotated[str | None, Header()] = None) -> str:
     """Return the verified caller's Supabase user ID or reject the request."""
     if not authorization:
@@ -31,13 +42,7 @@ def require_user_id(authorization: Annotated[str | None, Header()] = None) -> st
             detail="Missing authorization token.",
         )
 
-    scheme, _, token = authorization.partition(" ")
-    if scheme.lower() != "bearer" or not token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Expected a Bearer token.",
-        )
-
+    token = bearer_token(authorization)
     try:
         response = get_supabase_auth_client().auth.get_user(token)
     except SupabaseAuthConfigurationError as exc:
@@ -58,3 +63,9 @@ def require_user_id(authorization: Annotated[str | None, Header()] = None) -> st
         )
 
     return response.user.id
+
+
+def require_access_token(authorization: Annotated[str | None, Header()] = None) -> str:
+    """Verify the caller like require_user_id, but return their token for RLS-scoped queries."""
+    require_user_id(authorization)
+    return bearer_token(authorization)
