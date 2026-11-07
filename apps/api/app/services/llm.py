@@ -3,6 +3,7 @@
 import logging
 from functools import lru_cache
 from threading import Lock
+from time import monotonic
 
 import torch
 
@@ -40,7 +41,10 @@ def get_llm():
 
 def _generate(messages: list[dict[str, str]], max_new_tokens: int, max_time: float | None) -> str:
     """Run a chat prompt greedily and return only the model's reply."""
+    started = monotonic()
     tokenizer, model = get_llm()
+    logger = logging.getLogger(__name__)
+    logger.info("LLM ready in %.1fs; device=%s", monotonic() - started, model.device)
     try:
         rendered_prompt = tokenizer.apply_chat_template(
             messages,
@@ -60,6 +64,7 @@ def _generate(messages: list[dict[str, str]], max_new_tokens: int, max_time: flo
     except Exception as exc:
         raise LLMUnavailableError("The language model is unavailable.") from exc
 
+    logger.info("LLM request completed in %.1fs", monotonic() - started)
     generated_tokens = output[0][inputs["input_ids"].shape[1] :]
     return tokenizer.decode(generated_tokens, skip_special_tokens=True).strip()
 

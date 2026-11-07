@@ -224,6 +224,12 @@ export function InterviewRoom({
           flowRef.current.requestId !== requestId
         )
           return;
+        if (result.source === "fallback") {
+          addMessage({
+            kind: "interviewer",
+            text: "Personalized analysis is unavailable right now. We'll continue with a practice prompt.",
+          });
+        }
         latest.star = result.star;
         saveInterviewSession(value);
         const text = generate ? result.followup : null;

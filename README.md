@@ -157,7 +157,7 @@ Use the API's `/docs` page to exercise this endpoint before UI integration.
 background startup thread. Loading and generation share a per-process lock;
 run one model-owning API worker per device unless memory permits multiple copies.
 Generation limits are cooperative, not GPU preemption. A request can time out
-with HTTP 503 while model loading or an in-flight operation finishes; the lock
+with a deterministic fallback while model loading or an in-flight operation finishes; the lock
 remains held until it finishes. Clients should offer retry or continuation.
 
 ### Final feedback
@@ -187,3 +187,19 @@ request is made only after the user chooses Complete interview. No scores are ad
   again. Check partial failure retries and retry links for each original question.
 - Run `yarn lint`, `yarn typecheck`, `yarn test`, and `yarn build` locally. The
   stage 4–6 test additions have not been run in the cloud.
+
+### Slow local follow-ups (including Apple Silicon)
+
+For a local Llama 8B installation, try `LLM_WARMUP=true` and
+`FOLLOWUP_TIMEOUT_SEC=90` in `apps/api/.env`, then restart the API. Warmup runs
+in the background; wait for the model to finish loading before interviewing.
+The generation log reports the model device (`mps` for Apple GPU, `cpu` for CPU)
+and loading/request timings without logging transcripts. Enable INFO logging for
+`app.services.llm` if your API logging configuration hides those messages.
+
+Resume lookup has a separate three-second budget. If the complete follow-up
+request reaches its deadline, the API returns a deterministic, non-repeating
+practice prompt with `source: fallback` and `star: null`. The UI identifies this
+as unavailable personalized analysis. The browser's 125-second upper bound
+allows the backend's configurable maximum of 120 seconds to return first.
+This prevents a stalled interview; it does not make model inference faster.

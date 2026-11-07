@@ -15,6 +15,23 @@ def normalize(text):
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
+def fallback_followup(body):
+    """A deterministic probe, without claiming that STAR analysis succeeded."""
+    previous = {normalize(body.question), normalize(body.latest_question)}
+    previous.update(normalize(t.question) for t in body.history)
+    previous.update(normalize(q) for q in body.excluded_questions)
+    candidates = [COMPETENCY_PROBES[c] for c in body.competencies if c in COMPETENCY_PROBES]
+    candidates += list(PROBES.values())
+    question = next((q for q in candidates if normalize(q) not in previous), None)
+    return {
+        "star": None,
+        "followup": question if body.generate_followup else None,
+        "target": "depth",
+        "source": "fallback",
+        "used_resume": False,
+    }
+
+
 def generate_followup(body, profile):
     data = body.model_dump()
     themes = [c for c in body.competencies if c in COMPETENCIES]
@@ -27,18 +44,6 @@ def generate_followup(body, profile):
     previous = {normalize(body.question), normalize(body.latest_question)}
     previous.update(normalize(t.question) for t in body.history)
     previous.update(normalize(q) for q in body.excluded_questions)
-
-    def fallback():
-        candidates = [(c, COMPETENCY_PROBES[c]) for c in themes]
-        candidates += list(PROBES.items())
-        question = next((q for _, q in candidates if normalize(q) not in previous), None)
-        return {
-            "star": None,
-            "followup": question if body.generate_followup else None,
-            "target": "depth",
-            "source": "fallback",
-            "used_resume": False,
-        }
 
     prompt = (
         "Assess Situation, Task, Action, Result using clear/partial/missing for each. "
@@ -60,7 +65,7 @@ def generate_followup(body, profile):
                 {"role": "user", "content": prompt},
             ],
             get_settings().followup_max_tokens,
-            max_time=get_settings().followup_timeout_sec,
+            max_time=max(1, get_settings().followup_timeout_sec - 5),
         )
         match = re.search(r"\{.*\}", raw, re.S)
         result = json.loads(match.group()) if match else {}
@@ -68,14 +73,14 @@ def generate_followup(body, profile):
         if not isinstance(star, dict) or any(
             star.get(p) not in ("clear", "partial", "missing") for p in PARTS
         ):
-            return fallback()
+            return fallback_followup(body)
         question = result.get("followup")
         target = result.get("target")
         if target not in (*PARTS, "depth", "resume"):
-            return fallback()
+            return fallback_followup(body)
         if body.generate_followup:
             if not isinstance(question, str):
-                return fallback()
+                return fallback_followup(body)
             question = question.strip()
             if (
                 not 8 <= len(question) <= 300
@@ -84,7 +89,7 @@ def generate_followup(body, profile):
                 or normalize(question) in previous
                 or not _numbers(question) <= _numbers(json.dumps(data) + context)
             ):
-                return fallback()
+                return fallback_followup(body)
         else:
             question = None
         return {
@@ -95,4 +100,4 @@ def generate_followup(body, profile):
             "used_resume": bool(context),
         }
     except (llm.LLMUnavailableError, ValueError, TypeError, AttributeError):
-        return fallback()
+        return fallback_followup(body)

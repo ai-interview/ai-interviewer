@@ -202,7 +202,7 @@ export function getFollowUp(
   return postInterview(
     "/followup",
     body,
-    AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+    AbortSignal.any([signal, AbortSignal.timeout(125000)]),
   );
 }
 export type FeedbackGroup = {

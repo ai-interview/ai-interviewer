@@ -1,8 +1,9 @@
 import asyncio
 import logging
+from time import monotonic
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, model_validator
 
@@ -52,15 +53,27 @@ class FollowupResponse(BaseModel):
 async def followup(
     body: FollowupRequest, access_token: Annotated[str, Depends(require_access_token)]
 ):
+    started = monotonic()
+    phase = "resume lookup"
+
     async def run():
+        nonlocal phase
         try:
-            profile = await run_in_threadpool(resume.load_latest_profile, access_token)
+            profile = await asyncio.wait_for(
+                run_in_threadpool(resume.load_latest_profile, access_token), timeout=3
+            )
         except Exception:
             logging.getLogger(__name__).warning("Resume unavailable for follow-up")
             profile = None
+        phase = "model loading / queue / generation"
         return await run_in_threadpool(service.generate_followup, body, profile)
 
     try:
         return await asyncio.wait_for(run(), timeout=get_settings().followup_timeout_sec)
-    except TimeoutError as exc:
-        raise HTTPException(503, "Follow-up generation timed out. Retry or continue.") from exc
+    except TimeoutError:
+        logging.getLogger(__name__).warning(
+            "Follow-up deadline reached after %.1fs during %s; returning fallback",
+            monotonic() - started,
+            phase,
+        )
+        return service.fallback_followup(body)

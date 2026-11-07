@@ -61,3 +61,19 @@ def test_endpoint_auth_and_validation(monkeypatch):
         assert client.post("/followup", json={**DATA, "followup_index": 3}).status_code == 422
     finally:
         app.dependency_overrides.pop(require_access_token, None)
+
+
+def test_timeout_returns_fallback_without_claiming_star(monkeypatch):
+    import asyncio
+
+    from app.routers import followup as route
+
+    async def timeout(awaitable, **kwargs):
+        awaitable.close()
+        raise TimeoutError
+
+    monkeypatch.setattr(route.asyncio, "wait_for", timeout)
+    result = asyncio.run(route.followup(FollowupRequest(**DATA), "test-token"))
+    assert result["source"] == "fallback"
+    assert result["star"] is None
+    assert result["followup"]
