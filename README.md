@@ -69,7 +69,7 @@ yarn dev
 
 ## Features so far
 
-**Interview flow** (`/start` → `/interview` → `/interview/complete`): the user picks an interview type, which unlocks its behavioral questions (`apps/web/src/lib/questions.ts`: each type's own questions, then ones shared by every type). In the interview, the AI interviewer introduces itself and asks the question, with a typing indicator between messages; recording unlocks once the question is asked. After the answer is transcribed, the completion page shows eye contact stats (or "Camera was not used") and STAR feedback from `POST /feedback`. The transcript and gaze track are handed to that page through `sessionStorage`, so gaze data stays in the browser.
+**Interview flow** (`/start` → `/interview` → `/interview/complete`): the user picks an interview type, which unlocks its behavioral questions (`apps/web/src/lib/questions.ts`: each type's own questions, then ones shared by every type). In the interview, the AI interviewer introduces itself and asks the question, with a typing indicator between messages; recording unlocks once the question is asked. After each main answer is transcribed, a STAR-aware follow-up is asked. After answering it, users can choose the next bank question, an optional second follow-up, or Complete interview. Only completion opens the results page and requests feedback. The completion page shows eye contact stats (or "Camera was not used") and STAR feedback from `POST /feedback`. The transcript and gaze track are handed to that page through `sessionStorage`, so gaze data stays in the browser.
 
 - `POST /feedback` runs the same Llama model as resume analysis. It looks at the Situation, Task, Action, and Result, lists strengths and things to improve (no score), and can suggest a better-fitting experience from the user's newest resume profile. The API reads that profile from Supabase using the user's own token, so RLS still applies.
 
@@ -131,11 +131,14 @@ Real secrets live in `apps/web/.env.local` and `apps/api/.env`, which git ignore
 
 Practice recordings and study participant data are sensitive. Store them only in Supabase storage (never in this repo). Present delivery feedback such as gaze and vocal patterns as coaching suggestions, not as measures of confidence or ability.
 
-## Follow-up foundation (stages 1–3)
+## Multi-question interviews and follow-ups
 
-The `follow-ups` branch adds a versioned multi-turn session model and pure flow
-reducer. The existing room and completion UI still use their single-answer
-adapter; wiring the new flow and grouped final feedback is stages 4–5.
+The interview room uses a versioned multi-turn session and explicit phases. Each
+main question gets one automatic follow-up, with an optional second. Next question
+selects the next unused question for the selected interview type. Completion
+waits for an ongoing recording to be transcribed, saves the session in the tab,
+and opens the results page. Gaze data remains in the browser. Refreshing the
+active room starts a new interview; completed results survive a refresh.
 
 Authenticated `POST /followup` accepts `interview_type`, `question` (parent),
 `latest_question`, `transcript`, `competencies`, `history` (question/answer pairs),
@@ -156,3 +159,31 @@ run one model-owning API worker per device unless memory permits multiple copies
 Generation limits are cooperative, not GPU preemption. A request can time out
 with HTTP 503 while model loading or an in-flight operation finishes; the lock
 remains held until it finishes. Clients should offer retry or continuation.
+
+### Final feedback
+
+`POST /feedback` accepts either the original single-answer body or
+`{interview_type, questions: [{question_id, question, competencies, transcript,
+followups: [{question, answer}]}]}`. The grouped response is `{feedback, errors}`,
+keyed by question ID. Follow-up details count toward the original story's STAR
+assessment. Groups are processed sequentially and successful results are cached
+in sessionStorage; retry requests include only missing groups. The first results
+request is made only after the user chooses Complete interview. No scores are added.
+
+### Manual verification for stages 4–6
+
+- Start with a bank question, record an answer, and verify a candidate bubble and
+  automatic follow-up appear without navigating away.
+- Answer the follow-up. Try Next question and then the optional second follow-up;
+  verify recording is locked during transcription and analysis, and no third
+  follow-up is offered for the same question.
+- Complete during recording, transcription, and follow-up generation. Check that
+  recorded answers are preserved and late responses do not reopen the interview.
+- Inspect network requests: `/feedback` must only run on completion. Verify that
+  a result given in a follow-up is credited to the correct parent question.
+- Test empty audio, microphone denial, LLM timeout, retry, camera toggling,
+  exhausted question banks, and multiple Safari MP4 recordings.
+- Refresh completed results; successful cached feedback should not be requested
+  again. Check partial failure retries and retry links for each original question.
+- Run `yarn lint`, `yarn typecheck`, `yarn test`, and `yarn build` locally. The
+  stage 4–6 test additions have not been run in the cloud.

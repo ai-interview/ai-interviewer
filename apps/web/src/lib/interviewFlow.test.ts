@@ -20,3 +20,43 @@ test("follow-up cap prevents a third probe", () => {
   expect(interviewReducer(state, { type: "another_followup" })).toBe(state);
   expect(interviewReducer(state, { type: "next" }).followups).toBe(0);
 });
+
+test("a main answer and follow-up lead to a new bank question", () => {
+  let state = initialFlow;
+  for (const event of [
+    { type: "intro_done" },
+    { type: "asked" },
+    { type: "record" },
+    { type: "stop" },
+  ] as const)
+    state = interviewReducer(state, event);
+  state = interviewReducer(state, {
+    type: "transcribed",
+    requestId: state.requestId,
+  });
+  state = interviewReducer(state, {
+    type: "analyzed",
+    requestId: state.requestId,
+    hasFollowup: true,
+  });
+  expect(state.followups).toBe(1);
+  for (const event of [
+    { type: "asked" },
+    { type: "record" },
+    { type: "stop" },
+  ] as const)
+    state = interviewReducer(state, event);
+  state = interviewReducer(state, {
+    type: "transcribed",
+    requestId: state.requestId,
+  });
+  state = interviewReducer(state, {
+    type: "analyzed",
+    requestId: state.requestId,
+    hasFollowup: false,
+  });
+  expect(state.phase).toBe("choosing_next");
+  state = interviewReducer(state, { type: "next" });
+  expect(state.phase).toBe("asking");
+  expect(state.followups).toBe(0);
+});

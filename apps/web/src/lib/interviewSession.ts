@@ -168,3 +168,19 @@ export function upgradeCompletedInterview(
     ],
   };
 }
+
+let sessionSnapshot: {
+  raw: string | null;
+  value: InterviewSession | null;
+} | null = null;
+export function getInterviewSessionSnapshot(): InterviewSession | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (!sessionSnapshot || sessionSnapshot.raw !== raw) {
+      sessionSnapshot = { raw, value: loadInterviewSession() };
+    }
+    return sessionSnapshot.value;
+  } catch {
+    return null;
+  }
+}

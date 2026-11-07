@@ -12,10 +12,19 @@ import {
 
 import { EyeContactReport } from "@/components/interview/EyeContactReport";
 import { CameraOffIcon } from "@/components/interview/icons";
-import { getFeedback, type Feedback, type StarStatus } from "@/lib/api";
+import {
+  getFeedback,
+  getInterviewFeedback,
+  type Feedback,
+  type StarStatus,
+} from "@/lib/api";
 import { formatTime } from "@/lib/format";
 import {
   loadCompletedInterview,
+  getInterviewSessionSnapshot,
+  saveInterviewSession,
+  groupTurns,
+  type InterviewSession,
   saveCompletedInterview,
   type CompletedInterview,
 } from "@/lib/interviewSession";
@@ -58,6 +67,166 @@ const subscribeToNothing = () => () => {};
  * transcript. The interview arrives from the interview room via sessionStorage.
  */
 export function InterviewSummary({ calibrated }: { calibrated: boolean }) {
+  const session = useSyncExternalStore(
+    subscribeToNothing,
+    getInterviewSessionSnapshot,
+    () => undefined,
+  );
+  if (session === undefined) return null;
+  if (!session) return <LegacyInterviewSummary calibrated={calibrated} />;
+  if (session.status !== "completed")
+    return (
+      <p>
+        This interview has not been completed.{" "}
+        <Link href="/start">Start an interview</Link>
+      </p>
+    );
+  return <SessionSummary initial={session} />;
+}
+
+function SessionSummary({ initial }: { initial: InterviewSession }) {
+  const [session, setSession] = useState(initial);
+  const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const requested = useRef(false);
+  const inFlight = useRef(false);
+  const requestFeedback = useCallback(async () => {
+    if (inFlight.current) return;
+    const groups = groupTurns(session).filter(
+      (g) => !session.feedback[g.parent.parentQuestionId],
+    );
+    if (!groups.length) return;
+    inFlight.current = true;
+    setLoading(true);
+    setErrors({});
+    try {
+      const result = await getInterviewFeedback(
+        session.interviewType,
+        groups.map(({ parent, followups }) => ({
+          question_id: parent.parentQuestionId,
+          question: parent.question,
+          competencies: parent.competencies,
+          transcript: parent.transcript,
+          followups: followups.map((t) => ({
+            question: t.question,
+            answer: t.transcript,
+          })),
+        })),
+      );
+      const updated = {
+        ...session,
+        feedback: { ...session.feedback, ...result.feedback },
+      };
+      saveInterviewSession(updated);
+      setSession(updated);
+      setErrors(result.errors);
+    } catch (error) {
+      setErrors({
+        request:
+          error instanceof Error ? error.message : "Feedback unavailable.",
+      });
+    } finally {
+      inFlight.current = false;
+      setLoading(false);
+    }
+  }, [session]);
+  useEffect(() => {
+    if (requested.current) return;
+    requested.current = true;
+    void requestFeedback();
+  }, [requestFeedback]);
+  const groups = groupTurns(session);
+  const tracked = session.turns.flatMap((turn, i) =>
+    turn.gazeTrack
+      ? [
+          {
+            track: turn.gazeTrack,
+            label: `Answer ${i + 1}${turn.kind === "followup" ? " · follow-up" : ""}`,
+          },
+        ]
+      : [],
+  );
+  return (
+    <div className="space-y-8">
+      <header>
+        <h1 className="text-3xl font-semibold">Interview complete</h1>
+        <p className="mt-2 text-zinc-400">
+          {groups.length} questions · {session.turns.length} answers ·{" "}
+          {formatTime(
+            session.turns.reduce((sum, t) => sum + t.durationSec, 0) * 1000,
+          )}
+        </p>
+      </header>
+      {tracked.length ? (
+        <EyeContactReport
+          tracks={tracked.map((t) => t.track)}
+          labels={tracked.map((t) => t.label)}
+        />
+      ) : (
+        <p>Camera was not used, or no usable eye-contact data was recorded.</p>
+      )}
+      <p className="text-sm text-zinc-400">
+        Eye-contact statistics cover tracked answers only and may be inaccurate.
+        They are practice guidance, not a measure of ability.
+      </p>
+      {loading && (
+        <p role="status">
+          Reviewing your interview… several questions may take a few minutes.
+        </p>
+      )}
+      {Object.keys(errors).length > 0 && (
+        <div role="alert">
+          <p>Some feedback could not be generated. Your answers are saved.</p>
+          <button
+            disabled={loading}
+            onClick={() => void requestFeedback()}
+            className="mt-2 rounded-full bg-indigo-600 px-4 py-2"
+          >
+            Retry missing feedback
+          </button>
+        </div>
+      )}
+      {groups.map(({ parent, followups }, i) => (
+        <section
+          key={parent.id}
+          className="space-y-4 rounded-2xl bg-zinc-900/50 p-5"
+        >
+          <h2 className="text-lg font-semibold">
+            Question {i + 1}: {parent.question}
+          </h2>
+          {session.feedback[parent.parentQuestionId] && (
+            <FeedbackReport
+              feedback={session.feedback[parent.parentQuestionId]}
+            />
+          )}
+          {[parent, ...followups].map((turn) => (
+            <details key={turn.id} className="rounded-xl bg-zinc-800 p-4">
+              <summary className="cursor-pointer">
+                {turn.kind === "question" ? "Original answer" : turn.question} ·{" "}
+                {formatTime(turn.durationSec * 1000)}
+              </summary>
+              <p className="mt-3 whitespace-pre-wrap">{turn.transcript}</p>
+            </details>
+          ))}
+          <Link
+            className="inline-block text-indigo-300"
+            href={`/interview?type=${session.interviewType}&question=${parent.parentQuestionId}`}
+          >
+            Try this question again
+          </Link>
+        </section>
+      ))}
+      <Link
+        href="/start"
+        className="inline-block rounded-full bg-indigo-600 px-5 py-3"
+      >
+        Start another interview
+      </Link>
+    </div>
+  );
+}
+
+function LegacyInterviewSummary({ calibrated }: { calibrated: boolean }) {
   // undefined during server rendering, where sessionStorage doesn't exist.
   const interview = useSyncExternalStore(
     subscribeToNothing,

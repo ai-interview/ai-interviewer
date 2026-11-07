@@ -155,3 +155,69 @@ export async function getFeedback(request: {
 
   return response.json();
 }
+
+export type FollowupRequest = {
+  interview_type: string;
+  question: string;
+  latest_question: string;
+  transcript: string;
+  competencies: string[];
+  history: { question: string; answer: string }[];
+  excluded_questions: string[];
+  followup_index: number;
+  generate_followup: boolean;
+};
+export type FollowupResult = {
+  star: Record<"situation" | "task" | "action" | "result", StarStatus> | null;
+  followup: string | null;
+  target: string;
+  source: "llm" | "fallback";
+  used_resume: boolean;
+};
+async function postInterview<T>(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const headers = await getAuthorizationHeaders();
+  const response = await fetch(`${API_URL}${path}`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok)
+    throw new Error(
+      typeof result?.detail === "string"
+        ? result.detail
+        : `Request failed (${response.status}).`,
+    );
+  return result;
+}
+export function getFollowUp(
+  body: FollowupRequest,
+  signal: AbortSignal,
+): Promise<FollowupResult> {
+  return postInterview(
+    "/followup",
+    body,
+    AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+  );
+}
+export type FeedbackGroup = {
+  question_id: string;
+  question: string;
+  competencies: string[];
+  transcript: string;
+  followups: { question: string; answer: string }[];
+};
+export function getInterviewFeedback(
+  interview_type: string,
+  questions: FeedbackGroup[],
+) {
+  return postInterview<{
+    feedback: Record<string, Feedback>;
+    errors: Record<string, string>;
+  }>("/feedback", { interview_type, questions });
+}
