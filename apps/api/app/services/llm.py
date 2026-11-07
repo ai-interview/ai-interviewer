@@ -10,10 +10,15 @@ import torch
 from app.config import get_settings
 
 _generation_lock = Lock()
+logger = logging.getLogger("uvicorn.error.llm")
 
 
 class LLMUnavailableError(Exception):
     """Raised when the configured Llama model can't be loaded or run."""
+
+    def __init__(self, message: str, reason: str = "model_unavailable"):
+        super().__init__(message)
+        self.reason = reason
 
 
 @lru_cache
@@ -23,6 +28,8 @@ def get_llm():
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         settings = get_settings()
+        started = monotonic()
+        logger.info("LLM loading started: model=%s", settings.llm_model_id)
         tokenizer = AutoTokenizer.from_pretrained(
             settings.llm_model_id,
             token=settings.hf_token or None,
@@ -34,16 +41,24 @@ def get_llm():
             device_map="auto",
         )
         model.eval()
+        logger.info(
+            "LLM loading finished in %.1fs; device=%s; dtype=%s",
+            monotonic() - started,
+            model.device,
+            model.dtype,
+        )
         return tokenizer, model
     except Exception as exc:
-        raise LLMUnavailableError("The language model is unavailable.") from exc
+        logger.warning("LLM load failed: exception_type=%s", type(exc).__name__)
+        raise LLMUnavailableError(
+            "The language model could not be loaded.", "model_load_failed"
+        ) from exc
 
 
 def _generate(messages: list[dict[str, str]], max_new_tokens: int, max_time: float | None) -> str:
     """Run a chat prompt greedily and return only the model's reply."""
     started = monotonic()
     tokenizer, model = get_llm()
-    logger = logging.getLogger(__name__)
     logger.info("LLM ready in %.1fs; device=%s", monotonic() - started, model.device)
     try:
         rendered_prompt = tokenizer.apply_chat_template(
@@ -62,7 +77,10 @@ def _generate(messages: list[dict[str, str]], max_new_tokens: int, max_time: flo
                 pad_token_id=tokenizer.eos_token_id,
             )
     except Exception as exc:
-        raise LLMUnavailableError("The language model is unavailable.") from exc
+        logger.warning("LLM inference failed: exception_type=%s", type(exc).__name__)
+        raise LLMUnavailableError(
+            "The language model could not run.", "model_inference_failed"
+        ) from exc
 
     logger.info("LLM request completed in %.1fs", monotonic() - started)
     generated_tokens = output[0][inputs["input_ids"].shape[1] :]
@@ -74,7 +92,7 @@ def generate(
 ) -> str:
     """Serialize loading and inference. max_time is a cooperative generation limit."""
     if not _generation_lock.acquire(timeout=get_settings().llm_queue_timeout_sec):
-        raise LLMUnavailableError("The language model is busy.")
+        raise LLMUnavailableError("The language model is busy.", "model_busy")
     try:
         return _generate(messages, max_new_tokens, max_time)
     finally:
@@ -86,4 +104,4 @@ def warmup() -> None:
         with _generation_lock:
             get_llm()
     except LLMUnavailableError:
-        logging.getLogger(__name__).exception("Optional LLM warmup failed")
+        logger.warning("Optional LLM warmup failed; see load diagnostic above")

@@ -77,3 +77,25 @@ def test_timeout_returns_fallback_without_claiming_star(monkeypatch):
     assert result["source"] == "fallback"
     assert result["star"] is None
     assert result["followup"]
+
+
+def test_followup_reports_model_failure_reason(monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise llm.LLMUnavailableError("Unavailable", "model_load_failed")
+
+    monkeypatch.setattr(llm, "generate", unavailable)
+    result = followup.generate_followup(FollowupRequest(**DATA), None)
+    assert result["reason"] == "model_load_failed"
+    assert result["source"] == "fallback"
+
+
+def test_nested_star_statuses_keep_personalized_question(monkeypatch):
+    result = {
+        "star": {p: {"status": "Partial"} for p in followup.PARTS},
+        "followup": "How did you verify the deployment fix worked?",
+        "target": "result",
+    }
+    monkeypatch.setattr(llm, "generate", lambda *a, **k: json.dumps(result))
+    response = followup.generate_followup(FollowupRequest(**DATA), None)
+    assert response["source"] == "llm"
+    assert response["followup"] == result["followup"]

@@ -47,6 +47,7 @@ class FollowupResponse(BaseModel):
     target: Literal["situation", "task", "action", "result", "depth", "resume"]
     source: Literal["llm", "fallback"]
     used_resume: bool
+    reason: str | None = None
 
 
 @router.post("/followup", response_model=FollowupResponse)
@@ -76,4 +77,4 @@ async def followup(
             monotonic() - started,
             phase,
         )
-        return service.fallback_followup(body)
+        return service.fallback_followup(body, "request_timeout")

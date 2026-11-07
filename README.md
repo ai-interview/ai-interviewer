@@ -203,3 +203,12 @@ practice prompt with `source: fallback` and `star: null`. The UI identifies this
 as unavailable personalized analysis. The browser's 125-second upper bound
 allows the backend's configurable maximum of 120 seconds to return first.
 This prevents a stalled interview; it does not make model inference faster.
+
+Follow-up diagnostics appear through the Uvicorn logger by default:
+`LLM loading started`, `LLM loading finished ... device=...`, and
+`Follow-up fallback: reason=...`. Wait for `loading finished` when warmup is on.
+The `/followup` response also includes `reason` for fallback responses:
+`model_load_failed`, `model_inference_failed`, `model_busy`, `request_timeout`,
+or a JSON/question-validation reason. These diagnostics contain no transcript
+or raw model output. A fallback is a continuity measure, not successful
+personalization; use its reason to diagnose the underlying failure.
