@@ -21,11 +21,13 @@ function pickMimeType() {
  * input level (0-1) so the UI can show that recording is actually happening.
  */
 export function useAudioRecorder(onRecorded: (audio: Blob) => void) {
+  const [starting, setStarting] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [level, setLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
+  const pendingRequest = useRef<AbortController | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -51,74 +53,103 @@ export function useAudioRecorder(onRecorded: (audio: Blob) => void) {
   }, []);
 
   const start = useCallback(async () => {
+    if (pendingRequest.current || recorderRef.current) return;
     setError(null);
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
-      });
-    } catch (e) {
+
+    if (
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
       setError(
-        e instanceof DOMException && e.name === "NotAllowedError"
-          ? "Microphone permission was denied."
-          : "Couldn't access the microphone.",
+        "Recording is unavailable here. Open the practice room in a browser that supports microphone recording.",
       );
       return;
     }
-    streamRef.current = stream;
 
-    const mimeType = pickMimeType();
-    const recorder = new MediaRecorder(
-      stream,
-      mimeType ? { mimeType } : undefined,
-    );
-    const chunks: Blob[] = [];
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) chunks.push(event.data);
-    };
-    recorder.onstop = () => {
-      setIsRecording(false);
-      cleanup();
-      onRecordedRef.current(
-        new Blob(chunks, { type: recorder.mimeType || "audio/webm" }),
-      );
-    };
-    recorderRef.current = recorder;
+    const request = new AbortController();
+    pendingRequest.current = request;
+    setStarting(true);
 
-    // Input level meter + timer, updated every animation frame.
-    const audioContext = new AudioContext();
-    audioContextRef.current = audioContext;
-    const analyser = audioContext.createAnalyser();
-    analyser.fftSize = 512;
-    audioContext.createMediaStreamSource(stream).connect(analyser);
-    const samples = new Uint8Array(analyser.fftSize);
-    const startedAt = performance.now();
-
-    const tick = () => {
-      analyser.getByteTimeDomainData(samples);
-      let sum = 0;
-      for (const sample of samples) sum += ((sample - 128) / 128) ** 2;
-      setLevel(Math.min(1, Math.sqrt(sum / samples.length) * 4));
-
-      const elapsed = performance.now() - startedAt;
-      setElapsedMs(elapsed);
-      if (elapsed >= MAX_DURATION_MS) {
-        stop();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+      if (request.signal.aborted) {
+        stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      frameRef.current = requestAnimationFrame(tick);
-    };
+      streamRef.current = stream;
 
-    recorder.start();
-    setElapsedMs(0);
-    setIsRecording(true);
-    frameRef.current = requestAnimationFrame(tick);
+      const mimeType = pickMimeType();
+      const recorder = new MediaRecorder(
+        stream,
+        mimeType ? { mimeType } : undefined,
+      );
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      };
+      recorder.onstop = () => {
+        recorderRef.current = null;
+        setIsRecording(false);
+        cleanup();
+        onRecordedRef.current(
+          new Blob(chunks, { type: recorder.mimeType || "audio/webm" }),
+        );
+      };
+
+      // Update the timer and microphone level while recording.
+      const audioContext = new AudioContext();
+      audioContextRef.current = audioContext;
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 512;
+      audioContext.createMediaStreamSource(stream).connect(analyser);
+      const samples = new Uint8Array(analyser.fftSize);
+      const startedAt = performance.now();
+
+      const tick = () => {
+        analyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (const sample of samples) sum += ((sample - 128) / 128) ** 2;
+        setLevel(Math.min(1, Math.sqrt(sum / samples.length) * 4));
+
+        const elapsed = performance.now() - startedAt;
+        setElapsedMs(elapsed);
+        if (elapsed >= MAX_DURATION_MS) {
+          stop();
+          return;
+        }
+        frameRef.current = requestAnimationFrame(tick);
+      };
+
+      recorder.start();
+      recorderRef.current = recorder;
+      setElapsedMs(0);
+      setIsRecording(true);
+      frameRef.current = requestAnimationFrame(tick);
+    } catch (e) {
+      if (request.signal.aborted) return;
+      cleanup();
+      setError(
+        e instanceof DOMException && e.name === "NotAllowedError"
+          ? "Microphone access is blocked. Allow it in your browser’s site settings, then try again."
+          : "Couldn’t start recording. Check that a microphone is connected, then try again.",
+      );
+    } finally {
+      if (!request.signal.aborted) {
+        pendingRequest.current = null;
+        setStarting(false);
+      }
+    }
   }, [cleanup, stop]);
 
   useEffect(
     () => () => {
+      pendingRequest.current?.abort();
+      pendingRequest.current = null;
       const recorder = recorderRef.current;
       if (recorder) {
+        recorderRef.current = null;
         recorder.onstop = null;
         if (recorder.state === "recording") recorder.stop();
       }
@@ -127,5 +158,5 @@ export function useAudioRecorder(onRecorded: (audio: Blob) => void) {
     [cleanup],
   );
 
-  return { isRecording, elapsedMs, level, error, start, stop };
+  return { starting, isRecording, elapsedMs, level, error, start, stop };
 }

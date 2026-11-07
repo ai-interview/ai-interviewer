@@ -78,7 +78,7 @@ export function InterviewRoom({
   const [transcribing, setTranscribing] = useState(false);
   const [finished, setFinished] = useState(false);
   const nextId = useRef(0);
-  const feedEndRef = useRef<HTMLDivElement>(null);
+  const feedRef = useRef<HTMLDivElement>(null);
   // The tracker needs the recorder's state and the recorder's stop callback
   // needs the tracker, so the callback reaches the tracker through a ref.
   const finishGazeRef = useRef<() => GazeTrack | null>(() => null);
@@ -147,10 +147,11 @@ export function InterviewRoom({
         });
         setFinished(true);
         router.push("/interview/complete");
-      } catch (e) {
+      } catch (error) {
         addMessage({
           kind: "error",
-          text: e instanceof Error ? e.message : "Transcription failed.",
+          text:
+            error instanceof Error ? error.message : "Transcription failed.",
         });
       } finally {
         setTranscribing(false);
@@ -171,181 +172,219 @@ export function InterviewRoom({
   }, [gaze.finish]);
 
   useEffect(() => {
-    feedEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const feed = feedRef.current;
+    if (feed) feed.scrollTop = feed.scrollHeight;
   }, [messages, typing, transcribing, finished]);
 
   const busy = transcribing || finished;
-  const mediaError = recorder.error ?? camera.error;
+  const recordDisabled = !asked || recorder.starting || busy;
+  const recordLabel = recorder.isRecording
+    ? "Stop recording"
+    : finished
+      ? "Wrapping up…"
+      : transcribing
+        ? "Transcribing…"
+        : "Record answer";
+
+  function handleRecordClick() {
+    if (recordDisabled) return;
+    if (recorder.isRecording) recorder.stop();
+    else void recorder.start();
+  }
 
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-zinc-950 text-zinc-100">
-      <AppHeader>
-        <span className="hidden text-sm text-zinc-400 sm:inline">
-          Practice interview · {interviewTypeLabel(interviewType)}
-        </span>
-      </AppHeader>
+    <>
+      <AppHeader />
 
-      <main className="mx-auto grid w-full max-w-7xl flex-1 gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <section className="flex flex-col gap-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <VideoTile
-              label="AI Interviewer"
-              placeholder={
-                <div className="flex flex-col items-center gap-3 text-zinc-400">
-                  <div
-                    className={`flex h-20 w-20 items-center justify-center rounded-full bg-indigo-500/20 text-2xl font-semibold text-indigo-300 ${
-                      typing || busy ? "animate-pulse" : ""
-                    }`}
-                  >
-                    AI
-                  </div>
-                  <span className="text-sm">
-                    {typing
-                      ? "Typing..."
-                      : busy
-                        ? "Listening back..."
-                        : "Interviewer"}
-                  </span>
-                </div>
-              }
-            />
-            <VideoTile
-              label="You"
-              stream={camera.stream}
-              mirrored
-              overlay={
-                gazeDebugOn && (
-                  <GazeDebugOverlay
-                    frame={
-                      gazeDebug.tracking.status === "running"
-                        ? gazeDebug.tracking.frame
-                        : null
-                    }
-                    mirrored
+      <main className="mx-auto w-full max-w-6xl px-5 pt-8 pb-16 sm:px-8 sm:pt-14">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+          Practice interview
+        </h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted sm:text-base">
+          {interviewTypeLabel(interviewType)}
+        </p>
+
+        <div className="mt-7 grid items-start gap-5 sm:mt-9 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-6">
+          <section
+            aria-labelledby="practice-question"
+            className="min-w-0 overflow-hidden rounded-2xl border border-edge bg-panel"
+          >
+            <div className="border-b border-edge bg-indigo-400/5 px-5 py-6 sm:px-8 sm:py-8">
+              <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">
+                Practice question
+              </p>
+              <h2
+                id="practice-question"
+                className="mt-3 max-w-[26ch] text-2xl leading-snug font-semibold tracking-tight text-pretty sm:text-3xl"
+              >
+                {question.text}
+              </h2>
+            </div>
+
+            <div className="px-5 py-5 sm:px-8 sm:py-7">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleRecordClick}
+                  aria-disabled={recordDisabled}
+                  aria-describedby="recording-help"
+                  className={`action min-w-40 px-4 ${recorder.isRecording ? "action-stop" : "action-primary"}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`size-2.5 bg-current ${recorder.isRecording ? "rounded-xs" : "rounded-full"}`}
                   />
-                )
-              }
-              placeholder={
-                <div className="flex flex-col items-center gap-3 text-zinc-400">
-                  <CameraOffIcon className="h-10 w-10" />
-                  <span className="text-sm">
-                    {camera.starting ? "Starting camera..." : "Camera is off"}
+                  {recordLabel}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!camera.starting) camera.toggle();
+                  }}
+                  aria-label="Camera"
+                  aria-pressed={camera.isOn}
+                  aria-disabled={camera.starting}
+                  className="action action-secondary px-4"
+                >
+                  {camera.isOn ? (
+                    <CameraIcon className="size-[18px]" />
+                  ) : (
+                    <CameraOffIcon className="size-[18px]" />
+                  )}
+                  {camera.starting
+                    ? "Starting camera…"
+                    : camera.isOn
+                      ? "Camera on"
+                      : "Camera off"}
+                </button>
+              </div>
+
+              <p
+                id="recording-help"
+                className="mt-3 text-sm leading-relaxed text-muted"
+              >
+                {asked
+                  ? "The microphone starts when you record. Camera is optional."
+                  : "You can start recording after the interviewer’s introduction."}
+              </p>
+              <p
+                role="status"
+                className={
+                  recorder.starting ? "mt-3 text-sm text-accent" : "sr-only"
+                }
+              >
+                {recorder.starting
+                  ? "Allow microphone access in your browser to start."
+                  : recorder.isRecording
+                    ? "Microphone is recording."
+                    : asked && !busy
+                      ? "Ready to record."
+                      : ""}
+              </p>
+              {recorder.isRecording && (
+                <div className="mt-4 flex items-center gap-3 text-sm">
+                  <span className="font-medium text-red-200">Recording</span>
+                  <span className="font-mono tabular-nums" aria-live="off">
+                    {formatTime(recorder.elapsedMs)}
                   </span>
+                  <LevelMeter level={recorder.level} />
                 </div>
-              }
-              badge={
-                recorder.isRecording && (
-                  <span className="flex items-center gap-2 rounded-md bg-red-600/90 px-2 py-1 text-xs font-semibold text-white">
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
-                    REC {formatTime(recorder.elapsedMs)}
-                  </span>
-                )
-              }
-            />
-          </div>
-
-          <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-900 p-4 ring-1 ring-white/10">
-            <div className="flex items-center gap-4">
-              <button
-                type="button"
-                onClick={camera.toggle}
-                disabled={camera.starting}
-                aria-pressed={camera.isOn}
-                aria-label={camera.isOn ? "Turn camera off" : "Turn camera on"}
-                className={`flex h-12 w-12 items-center justify-center rounded-full transition disabled:opacity-50 ${
-                  camera.isOn
-                    ? "bg-zinc-700 hover:bg-zinc-600"
-                    : "bg-red-600/20 text-red-300 hover:bg-red-600/30"
-                }`}
-              >
-                {camera.isOn ? (
-                  <CameraIcon className="h-5 w-5" />
-                ) : (
-                  <CameraOffIcon className="h-5 w-5" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={recorder.isRecording ? recorder.stop : recorder.start}
-                disabled={!asked || busy}
-                className={`flex h-12 items-center gap-2 rounded-full px-6 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                  recorder.isRecording
-                    ? "bg-zinc-100 text-zinc-900 hover:bg-white"
-                    : "bg-red-600 text-white hover:bg-red-500"
-                }`}
-              >
-                {recorder.isRecording ? (
-                  <>
-                    <span className="h-3 w-3 rounded-sm bg-red-600" />
-                    Stop recording
-                  </>
-                ) : (
-                  <>
-                    <span className="h-3 w-3 rounded-full bg-white" />
-                    {finished
-                      ? "Wrapping up..."
-                      : transcribing
-                        ? "Transcribing..."
-                        : "Record answer"}
-                  </>
-                )}
-              </button>
-
+              )}
+              {recorder.error && (
+                <p
+                  role="alert"
+                  className="mt-3 text-sm leading-relaxed text-red-200"
+                >
+                  {recorder.error}
+                </p>
+              )}
+              {camera.error && (
+                <p
+                  role="alert"
+                  className="mt-3 text-sm leading-relaxed text-red-200"
+                >
+                  {camera.error} You can still record with your microphone.
+                </p>
+              )}
+              {camera.stream && (
+                <div
+                  className={`mt-5 ${gazeDebugOn ? "max-w-md" : "max-w-60"}`}
+                >
+                  <VideoTile
+                    label="Camera preview"
+                    stream={camera.stream}
+                    mirrored
+                    placeholder={null}
+                    overlay={
+                      gazeDebugOn && (
+                        <GazeDebugOverlay
+                          frame={
+                            gazeDebug.tracking.status === "running"
+                              ? gazeDebug.tracking.frame
+                              : null
+                          }
+                          mirrored
+                        />
+                      )
+                    }
+                  />
+                </div>
+              )}
               {SHOW_GAZE_DEBUG && (
                 <button
                   type="button"
                   onClick={() => setGazeDebugOn((on) => !on)}
                   aria-pressed={gazeDebugOn}
-                  className={`h-12 rounded-full px-4 text-xs font-semibold transition ${
-                    gazeDebugOn
-                      ? "bg-amber-400 text-zinc-900 hover:bg-amber-300"
-                      : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
-                  }`}
+                  className="mt-4 rounded-md px-2 py-1 text-xs font-medium text-muted hover:text-foreground aria-pressed:text-amber-300"
                 >
                   Gaze debug
                 </button>
               )}
             </div>
-
-            <LevelMeter active={recorder.isRecording} level={recorder.level} />
-
-            {mediaError && (
-              <p className="text-sm text-red-400" role="alert">
-                {mediaError}
-              </p>
+            {gazeDebugOn && (
+              <GazeDebugPanel cameraOn={camera.isOn} debug={gazeDebug} />
             )}
-          </div>
+          </section>
 
-          {gazeDebugOn && (
-            <GazeDebugPanel cameraOn={camera.isOn} debug={gazeDebug} />
-          )}
-        </section>
-
-        <aside className="flex min-h-80 flex-col rounded-2xl bg-zinc-900 ring-1 ring-white/10 lg:max-h-[calc(100vh-7rem)]">
-          <h2 className="border-b border-white/10 px-4 py-3 text-sm font-semibold">
-            Interviewer
-          </h2>
-          <div
-            className="flex-1 space-y-3 overflow-y-auto p-4"
-            aria-live="polite"
+          <section
+            aria-labelledby="interviewer-heading"
+            className="min-w-0 rounded-2xl border border-edge bg-panel"
           >
-            {messages.map((message) => (
-              <MessageBubble key={message.id} message={message} />
-            ))}
-            {typing && <TypingBubble />}
-            {busy && (
-              <div className="animate-pulse text-sm text-zinc-400">
-                {finished
-                  ? "Thanks! Wrapping up your interview..."
-                  : "Transcribing your answer..."}
-              </div>
-            )}
-            <div ref={feedEndRef} />
-          </div>
-        </aside>
+            <h2
+              id="interviewer-heading"
+              className="border-b border-edge px-5 py-4 font-semibold sm:px-6"
+            >
+              Interviewer
+            </h2>
+            <div
+              ref={feedRef}
+              role="log"
+              aria-labelledby="interviewer-heading"
+              tabIndex={0}
+              className="max-h-[26rem] space-y-3 overflow-y-auto rounded-b-2xl px-5 py-5 sm:px-6"
+            >
+              {messages.length === 0 && !typing && (
+                <p className="text-sm text-muted">
+                  The interviewer will be ready in a moment.
+                </p>
+              )}
+              {messages.map((message) => (
+                <MessageBubble key={message.id} message={message} />
+              ))}
+              {typing && <TypingBubble />}
+              {busy && (
+                <p className="text-sm text-muted">
+                  {finished
+                    ? "Your answer is ready. Opening your results…"
+                    : "Transcribing your answer…"}
+                </p>
+              )}
+            </div>
+          </section>
+        </div>
       </main>
-    </div>
+    </>
   );
 }
 
@@ -387,22 +426,16 @@ function TypingBubble() {
   );
 }
 
-function LevelMeter({ active, level }: { active: boolean; level: number }) {
-  const bars = 24;
+function LevelMeter({ level }: { level: number }) {
   return (
-    <div className="flex h-6 items-end gap-1" aria-hidden>
-      {Array.from({ length: bars }, (_, i) => {
-        const lit = active && i / bars < level;
-        return (
-          <span
-            key={i}
-            className={`w-1.5 rounded-full transition-all duration-75 ${
-              lit ? "bg-red-500" : "bg-zinc-700"
-            }`}
-            style={{ height: `${30 + ((i * 37) % 70)}%` }}
-          />
-        );
-      })}
+    <div className="flex h-4 items-center gap-1" aria-hidden="true">
+      {Array.from({ length: 12 }, (_, index) => (
+        <span
+          key={index}
+          className={`w-1 rounded-full ${index / 12 < level ? "bg-red-200" : "bg-zinc-600"}`}
+          style={{ height: `${8 + ((index * 5) % 9)}px` }}
+        />
+      ))}
     </div>
   );
 }
