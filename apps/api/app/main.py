@@ -1,12 +1,24 @@
+from contextlib import asynccontextmanager
+from threading import Thread
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.routers import feedback, health, resume, transcription
+from app.routers import feedback, followup, health, resume, transcription
+from app.services import llm
 
 settings = get_settings()
 
-app = FastAPI(title=settings.app_name)
+
+@asynccontextmanager
+async def lifespan(app):
+    if settings.llm_warmup:
+        Thread(target=llm.warmup, daemon=True).start()
+    yield
+
+
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -20,3 +32,5 @@ app.include_router(health.router)
 app.include_router(transcription.router)
 app.include_router(resume.router)
 app.include_router(feedback.router)
+
+app.include_router(followup.router)

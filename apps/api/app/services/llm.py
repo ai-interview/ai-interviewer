@@ -1,10 +1,14 @@
 """The Llama model shared by resume analysis and interview feedback."""
 
+import logging
 from functools import lru_cache
+from threading import Lock
 
 import torch
 
 from app.config import get_settings
+
+_generation_lock = Lock()
 
 
 class LLMUnavailableError(Exception):
@@ -34,7 +38,7 @@ def get_llm():
         raise LLMUnavailableError("The language model is unavailable.") from exc
 
 
-def generate(messages: list[dict[str, str]], max_new_tokens: int) -> str:
+def _generate(messages: list[dict[str, str]], max_new_tokens: int, max_time: float | None) -> str:
     """Run a chat prompt greedily and return only the model's reply."""
     tokenizer, model = get_llm()
     try:
@@ -49,6 +53,7 @@ def generate(messages: list[dict[str, str]], max_new_tokens: int) -> str:
             output = model.generate(
                 **inputs,
                 max_new_tokens=max_new_tokens,
+                max_time=max_time,
                 do_sample=False,
                 pad_token_id=tokenizer.eos_token_id,
             )
@@ -57,3 +62,23 @@ def generate(messages: list[dict[str, str]], max_new_tokens: int) -> str:
 
     generated_tokens = output[0][inputs["input_ids"].shape[1] :]
     return tokenizer.decode(generated_tokens, skip_special_tokens=True).strip()
+
+
+def generate(
+    messages: list[dict[str, str]], max_new_tokens: int, *, max_time: float | None = None
+) -> str:
+    """Serialize loading and inference. max_time is a cooperative generation limit."""
+    if not _generation_lock.acquire(timeout=get_settings().llm_queue_timeout_sec):
+        raise LLMUnavailableError("The language model is busy.")
+    try:
+        return _generate(messages, max_new_tokens, max_time)
+    finally:
+        _generation_lock.release()
+
+
+def warmup() -> None:
+    try:
+        with _generation_lock:
+            get_llm()
+    except LLMUnavailableError:
+        logging.getLogger(__name__).exception("Optional LLM warmup failed")

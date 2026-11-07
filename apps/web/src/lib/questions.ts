@@ -215,3 +215,14 @@ export function findQuestion(
 ): Question | null {
   return questionsFor(type).find((q) => q.id === id) ?? null;
 }
+
+/** Select the next unused bank question without repeating the initial choice. */
+export function nextQuestion(
+  type: InterviewTypeId,
+  askedIds: readonly string[],
+) {
+  return (
+    questionsFor(type).find((question) => !askedIds.includes(question.id)) ??
+    null
+  );
+}

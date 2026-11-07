@@ -130,3 +130,29 @@ Real secrets live in `apps/web/.env.local` and `apps/api/.env`, which git ignore
 ## Privacy
 
 Practice recordings and study participant data are sensitive. Store them only in Supabase storage (never in this repo). Present delivery feedback such as gaze and vocal patterns as coaching suggestions, not as measures of confidence or ability.
+
+## Follow-up foundation (stages 1–3)
+
+The `follow-ups` branch adds a versioned multi-turn session model and pure flow
+reducer. The existing room and completion UI still use their single-answer
+adapter; wiring the new flow and grouped final feedback is stages 4–5.
+
+Authenticated `POST /followup` accepts `interview_type`, `question` (parent),
+`latest_question`, `transcript`, `competencies`, `history` (question/answer pairs),
+`followup_index` (1–2), and `generate_followup` (default true). Supply bank question
+texts in `excluded_questions` to exclude them from generated and fallback probes.
+Set `generate_followup: false` to assess a follow-up answer without asking another.
+The response includes `star`, `followup`, `target`, `source`, and `used_resume`.
+A fallback has `star: null`: it does not pretend STAR analysis succeeded.
+
+The endpoint bounds history to 20 turns and the complete JSON context to 30,000
+characters. The resume is loaded with the caller's token; no migration is needed.
+Use the API's `/docs` page to exercise this endpoint before UI integration.
+
+`FOLLOWUP_MAX_TOKENS` defaults to 256, `FOLLOWUP_TIMEOUT_SEC` to 25, and
+`LLM_QUEUE_TIMEOUT_SEC` to 2. `LLM_WARMUP=true` optionally loads the model in a
+background startup thread. Loading and generation share a per-process lock;
+run one model-owning API worker per device unless memory permits multiple copies.
+Generation limits are cooperative, not GPU preemption. A request can time out
+with HTTP 503 while model loading or an in-flight operation finishes; the lock
+remains held until it finishes. Clients should offer retry or continuation.
