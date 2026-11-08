@@ -21,14 +21,13 @@ function pickMimeType() {
  * input level (0-1) so the UI can show that recording is actually happening.
  */
 export function useAudioRecorder(onRecorded: (audio: Blob) => void) {
-  const startingRef = useRef(false);
-  const alive = useRef(true);
   const [starting, setStarting] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [level, setLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
+  const pendingRequest = useRef<AbortController | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -54,33 +53,33 @@ export function useAudioRecorder(onRecorded: (audio: Blob) => void) {
   }, []);
 
   const start = useCallback(async () => {
-    if (startingRef.current || recorderRef.current?.state === "recording")
-      return false;
-    startingRef.current = true;
-    setStarting(true);
+    if (pendingRequest.current || recorderRef.current) return false;
     setError(null);
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
-      });
-    } catch (e) {
+
+    if (
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
       setError(
-        e instanceof DOMException && e.name === "NotAllowedError"
-          ? "Microphone permission was denied."
-          : "Couldn't access the microphone.",
+        "Recording is unavailable here. Open the practice room in a browser that supports microphone recording.",
       );
-      startingRef.current = false;
-      setStarting(false);
       return false;
     }
-    if (!alive.current) {
-      stream.getTracks().forEach((t) => t.stop());
-      return false;
-    }
-    streamRef.current = stream;
+
+    const request = new AbortController();
+    pendingRequest.current = request;
+    setStarting(true);
 
     try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+      if (request.signal.aborted) {
+        stream.getTracks().forEach((track) => track.stop());
+        return false;
+      }
+      streamRef.current = stream;
+
       const mimeType = pickMimeType();
       const recorder = new MediaRecorder(
         stream,
@@ -91,15 +90,15 @@ export function useAudioRecorder(onRecorded: (audio: Blob) => void) {
         if (event.data.size > 0) chunks.push(event.data);
       };
       recorder.onstop = () => {
+        recorderRef.current = null;
         setIsRecording(false);
         cleanup();
         onRecordedRef.current(
           new Blob(chunks, { type: recorder.mimeType || "audio/webm" }),
         );
       };
-      recorderRef.current = recorder;
 
-      // Input level meter + timer, updated every animation frame.
+      // Update the timer and microphone level while recording.
       const audioContext = new AudioContext();
       audioContextRef.current = audioContext;
       const analyser = audioContext.createAnalyser();
@@ -124,32 +123,42 @@ export function useAudioRecorder(onRecorded: (audio: Blob) => void) {
       };
 
       recorder.start();
+      recorderRef.current = recorder;
       setElapsedMs(0);
       setIsRecording(true);
       frameRef.current = requestAnimationFrame(tick);
       return true;
-    } catch {
+    } catch (e) {
+      if (request.signal.aborted) return false;
       cleanup();
-      setError("Could not start recording.");
+      setError(
+        e instanceof DOMException && e.name === "NotAllowedError"
+          ? "Microphone access is blocked. Allow it in your browser’s site settings, then try again."
+          : "Couldn’t start recording. Check that a microphone is connected, then try again.",
+      );
       return false;
     } finally {
-      startingRef.current = false;
-      setStarting(false);
+      if (!request.signal.aborted) {
+        pendingRequest.current = null;
+        setStarting(false);
+      }
     }
   }, [cleanup, stop]);
 
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
+  useEffect(
+    () => () => {
+      pendingRequest.current?.abort();
+      pendingRequest.current = null;
       const recorder = recorderRef.current;
       if (recorder) {
+        recorderRef.current = null;
         recorder.onstop = null;
         if (recorder.state === "recording") recorder.stop();
       }
       cleanup();
-    };
-  }, [cleanup]);
+    },
+    [cleanup],
+  );
 
   return { starting, isRecording, elapsedMs, level, error, start, stop };
 }

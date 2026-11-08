@@ -1,26 +1,48 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-background: #101014;
+  --color-foreground: #f4f4f7;
+  --color-panel: #19191f;
+  --color-edge: #32323c;
+  --color-muted: #b2b2be;
+  --color-accent: #bab3ff;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  body {
+    @apply font-sans;
+    color-scheme: dark;
+    background: var(--color-background);
+    color: var(--color-foreground);
+  }
+
+  :where(a, button, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 4px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+@layer components {
+  .action {
+    @apply inline-flex min-h-12 items-center justify-center gap-2.5 rounded-full px-5 text-sm font-semibold motion-safe:transition-colors;
+  }
+
+  .action-primary {
+    @apply bg-accent text-indigo-950 hover:bg-indigo-200;
+  }
+
+  .action-secondary {
+    @apply border border-edge bg-panel text-foreground hover:bg-zinc-800;
+  }
+
+  .action-stop {
+    @apply bg-red-200 text-red-950 hover:bg-red-100;
+  }
+
+  .action[aria-disabled="true"] {
+    @apply cursor-default border border-edge bg-panel text-muted;
+  }
 }

@@ -200,8 +200,8 @@ and loading/request timings without logging transcripts. Enable INFO logging for
 Resume lookup has a separate three-second budget. If the complete follow-up
 request reaches its deadline, the API returns a deterministic, non-repeating
 practice prompt with `source: fallback` and `star: null`. The UI identifies this
-as unavailable personalized analysis. The browser's 125-second upper bound
-allows the backend's configurable maximum of 120 seconds to return first.
+as unavailable personalized analysis. The browser's 185-second upper bound
+allows the backend's configurable maximum of 180 seconds to return first.
 This prevents a stalled interview; it does not make model inference faster.
 
 Follow-up diagnostics appear through the Uvicorn logger by default:
