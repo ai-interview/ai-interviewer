@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 
 import { INTERVIEW_TYPES } from "./interviewTypes";
-import { QUESTIONS, findQuestion, questionsFor } from "./questions";
+import {
+  QUESTIONS,
+  findQuestion,
+  questionsFor,
+  nextQuestion,
+} from "./questions";
 
 describe("questions", () => {
   it("has unique ids", () => {
@@ -28,4 +33,15 @@ describe("questions", () => {
     expect(findQuestion("design", "failure")?.id).toBe("failure");
     expect(findQuestion("design", undefined)).toBeNull();
   });
+});
+
+test("next question excludes all previously asked IDs", () => {
+  const questions = questionsFor("general");
+  expect(nextQuestion("general", [questions[0].id])?.id).toBe(questions[1].id);
+  expect(
+    nextQuestion(
+      "general",
+      questions.map((q) => q.id),
+    ),
+  ).toBeNull();
 });

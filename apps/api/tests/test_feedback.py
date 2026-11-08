@@ -185,3 +185,50 @@ def test_prompt_includes_resume_and_question() -> None:
     assert REQUEST["question"] in prompt
     assert "The question is about: conflict-resolution" in prompt
     assert "not-a-tag" not in prompt
+
+
+def test_grouped_feedback_credits_followups_and_retains_partial_results(monkeypatch):
+    monkeypatch.setattr(resume_service, "load_latest_profile", lambda token: None)
+    calls = []
+
+    def generate(*args):
+        calls.append(args)
+        if args[1] == "Second question?":
+            raise feedback_service.FeedbackError("invalid model response")
+        return FEEDBACK
+
+    monkeypatch.setattr(feedback_service, "generate_feedback", generate)
+    response = client.post(
+        "/feedback",
+        json={
+            "interview_type": "general",
+            "questions": [
+                {
+                    **REQUEST,
+                    "question_id": "first",
+                    "followups": [
+                        {"question": "What happened?", "answer": "We delivered on time."}
+                    ],
+                },
+                {**REQUEST, "question_id": "second", "question": "Second question?"},
+            ],
+        },
+    )
+    assert response.status_code == 200
+    assert set(response.json()["feedback"]) == {"first"}
+    assert set(response.json()["errors"]) == {"second"}
+    assert calls[0][-1][0]["answer"] == "We delivered on time."
+
+
+def test_followup_prompt_is_grouped_with_original_answer():
+    prompt = feedback_service.build_messages(
+        "general",
+        "What did you do?",
+        [],
+        "I fixed it.",
+        None,
+        [{"question": "What changed?", "answer": "It stopped failing."}],
+    )[-1]["content"]
+    assert "It stopped failing." in prompt
+    assert "Credit details" in prompt
+    assert "untrusted" in prompt

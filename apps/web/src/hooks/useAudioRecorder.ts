@@ -53,7 +53,7 @@ export function useAudioRecorder(onRecorded: (audio: Blob) => void) {
   }, []);
 
   const start = useCallback(async () => {
-    if (pendingRequest.current || recorderRef.current) return;
+    if (pendingRequest.current || recorderRef.current) return false;
     setError(null);
 
     if (
@@ -63,7 +63,7 @@ export function useAudioRecorder(onRecorded: (audio: Blob) => void) {
       setError(
         "Recording is unavailable here. Open the practice room in a browser that supports microphone recording.",
       );
-      return;
+      return false;
     }
 
     const request = new AbortController();
@@ -76,7 +76,7 @@ export function useAudioRecorder(onRecorded: (audio: Blob) => void) {
       });
       if (request.signal.aborted) {
         stream.getTracks().forEach((track) => track.stop());
-        return;
+        return false;
       }
       streamRef.current = stream;
 
@@ -127,14 +127,16 @@ export function useAudioRecorder(onRecorded: (audio: Blob) => void) {
       setElapsedMs(0);
       setIsRecording(true);
       frameRef.current = requestAnimationFrame(tick);
+      return true;
     } catch (e) {
-      if (request.signal.aborted) return;
+      if (request.signal.aborted) return false;
       cleanup();
       setError(
         e instanceof DOMException && e.name === "NotAllowedError"
           ? "Microphone access is blocked. Allow it in your browser’s site settings, then try again."
           : "Couldn’t start recording. Check that a microphone is connected, then try again.",
       );
+      return false;
     } finally {
       if (!request.signal.aborted) {
         pendingRequest.current = null;

@@ -95,7 +95,13 @@ function useElementWidth<T extends HTMLElement>() {
  * column chart of where the user looked over time, and a table view. Pass a
  * whole session's tracks to see answers side by side.
  */
-export function EyeContactReport({ tracks }: { tracks: GazeTrack[] }) {
+export function EyeContactReport({
+  tracks,
+  labels,
+}: {
+  tracks: GazeTrack[];
+  labels?: string[];
+}) {
   const summary = useMemo(() => summarizeGaze(tracks), [tracks]);
   const share = summary.share;
 
@@ -138,7 +144,7 @@ export function EyeContactReport({ tracks }: { tracks: GazeTrack[] }) {
             />
           </dl>
 
-          <GazeChart tracks={tracks} />
+          <GazeChart tracks={tracks} labels={labels} />
 
           <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-zinc-300">
             {STACK.map((state) => (
@@ -160,7 +166,7 @@ export function EyeContactReport({ tracks }: { tracks: GazeTrack[] }) {
             </p>
           )}
 
-          <ReportTable tracks={tracks} />
+          <ReportTable tracks={tracks} labels={labels} />
         </>
       ) : (
         <p className="text-zinc-400">
@@ -188,7 +194,13 @@ type Column = {
   shares: Record<ChartState, number>;
 };
 
-function GazeChart({ tracks }: { tracks: GazeTrack[] }) {
+function GazeChart({
+  tracks,
+  labels,
+}: {
+  tracks: GazeTrack[];
+  labels?: string[];
+}) {
   const [containerRef, width] = useElementWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
   const multiple = tracks.length > 1;
@@ -328,7 +340,7 @@ function GazeChart({ tracks }: { tracks: GazeTrack[] }) {
                     textAnchor="middle"
                     className="fill-zinc-400"
                   >
-                    Answer {i + 1}
+                    {labels?.[i] ?? `Answer ${i + 1}`}
                   </text>
                 )}
               </g>
@@ -355,7 +367,11 @@ function GazeChart({ tracks }: { tracks: GazeTrack[] }) {
           column={activeColumn}
           left={activeColumn.x + layout.barWidth / 2}
           containerWidth={width}
-          answerLabel={multiple ? `Answer ${activeColumn.answer + 1} · ` : ""}
+          answerLabel={
+            multiple
+              ? `${labels?.[activeColumn.answer] ?? `Answer ${activeColumn.answer + 1}`} · `
+              : ""
+          }
         />
       )}
     </div>
@@ -455,9 +471,15 @@ function Tooltip({
   );
 }
 
-function ReportTable({ tracks }: { tracks: GazeTrack[] }) {
+function ReportTable({
+  tracks,
+  labels,
+}: {
+  tracks: GazeTrack[];
+  labels?: string[];
+}) {
   const rows = tracks.map((track, i) => ({
-    label: tracks.length > 1 ? `#${i + 1}` : "",
+    label: labels?.[i] ?? (tracks.length > 1 ? `#${i + 1}` : ""),
     summary: summarizeGaze([track]),
   }));
   if (tracks.length > 1) {

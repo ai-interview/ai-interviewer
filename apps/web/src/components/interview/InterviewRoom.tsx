@@ -12,15 +12,23 @@ import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import { useCamera } from "@/hooks/useCamera";
 import { useGazeDebug } from "@/hooks/useGazeDebug";
 import { useGazeTracker } from "@/hooks/useGazeTracker";
-import { transcribeAudio } from "@/lib/api";
+import { transcribeAudio, getFollowUp } from "@/lib/api";
 import { interviewTypeLabel, type InterviewTypeId } from "@/lib/interviewTypes";
-import { saveCompletedInterview } from "@/lib/interviewSession";
+import {
+  saveInterviewSession,
+  type InterviewSession,
+  type InterviewTurn,
+} from "@/lib/interviewSession";
+import { initialFlow, interviewReducer, type Event } from "@/lib/interviewFlow";
 import { formatTime } from "@/lib/format";
 import type { GazeCenter } from "@/lib/gaze/classify";
 import { summarizeGaze, type GazeTrack } from "@/lib/gaze/summarize";
-import type { Question } from "@/lib/questions";
+import { nextQuestion, questionsFor, type Question } from "@/lib/questions";
 
-type MessageBody = { kind: "interviewer" | "error"; text: string };
+type MessageBody = {
+  kind: "interviewer" | "error" | "candidate";
+  text: string;
+};
 type Message = MessageBody & { id: number };
 
 // Skip the eye contact report when the camera barely ran during an answer.
@@ -74,9 +82,68 @@ export function InterviewRoom({
   const [messages, setMessages] = useState<Message[]>([]);
   const [typing, setTyping] = useState(false);
   // Recording unlocks once the interviewer has asked the question.
-  const [asked, setAsked] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
-  const [finished, setFinished] = useState(false);
+  const [flow, setFlow] = useState(initialFlow);
+  const flowRef = useRef(initialFlow);
+  const send = useCallback((event: Event) => {
+    flowRef.current = interviewReducer(flowRef.current, event);
+    setFlow(flowRef.current);
+  }, []);
+  const [askedIds, setAskedIds] = useState([question.id]);
+  const [answerCount, setAnswerCount] = useState(0);
+  const session = useRef<InterviewSession | null>(null);
+  const [parent, setParent] = useState(question);
+  const current = useRef({
+    text: question.text,
+    kind: "question" as InterviewTurn["kind"],
+  });
+  const request = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
+  const [followupError, setFollowupError] = useState(false);
+  const asked = flow.phase === "awaiting_answer" || flow.phase === "recording";
+  const transcribing = flow.phase === "transcribing";
+  const finished = flow.phase === "wrapping_up";
+  const ensureSession = useCallback(() => {
+    if (!session.current)
+      session.current = {
+        version: 2,
+        id: crypto.randomUUID(),
+        interviewType,
+        status: "active",
+        askedQuestionIds: [question.id],
+        turns: [],
+        eyeContactEnabled: showEyeContact,
+        feedback: {},
+      };
+    return session.current;
+  }, [interviewType, question.id, showEyeContact]);
+  const complete = useCallback(() => {
+    const value = ensureSession();
+    if (!value.turns.length) return;
+    request.current?.abort();
+    value.status = "completed";
+    if (!saveInterviewSession(value)) {
+      value.status = "active";
+      flowRef.current = {
+        ...flowRef.current,
+        phase: "choosing_next",
+        ending: false,
+      };
+      setFlow(flowRef.current);
+      window.alert(
+        "Your browser could not save the interview. Free up session storage and try again.",
+      );
+      return;
+    }
+    send({ type: "finish" });
+    router.push("/interview/complete");
+  }, [ensureSession, router, send]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      request.current?.abort();
+    };
+  }, []);
   const nextId = useRef(0);
   const feedRef = useRef<HTMLDivElement>(null);
   // The tracker needs the recorder's state and the recorder's stop callback
@@ -111,53 +178,145 @@ export function InterviewRoom({
         addMessage({ kind: "interviewer", text });
         await wait(PAUSE_BETWEEN_MESSAGES_MS);
       }
-      if (!cancelled) setAsked(true);
+      if (!cancelled) {
+        send({ type: "intro_done" });
+        send({ type: "asked" });
+      }
     })();
 
     return () => {
       cancelled = true;
       timers.forEach(clearTimeout);
     };
-  }, [script, addMessage]);
+  }, [script, addMessage, send]);
+
+  const analyze = useCallback(
+    async (generate: boolean) => {
+      const value = ensureSession();
+      const turns = value.turns.filter((t) => t.parentQuestionId === parent.id);
+      const latest = turns.at(-1);
+      if (!latest) return;
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
+      const requestId = flowRef.current.requestId;
+      setFollowupError(false);
+      try {
+        const result = await getFollowUp(
+          {
+            interview_type: interviewType,
+            question: parent.text,
+            latest_question: latest.question,
+            transcript: latest.transcript,
+            competencies: parent.competencies,
+            history: turns
+              .slice(0, -1)
+              .map((t) => ({ question: t.question, answer: t.transcript })),
+            excluded_questions: questionsFor(interviewType).map((q) => q.text),
+            followup_index: Math.min(2, flowRef.current.followups + 1),
+            generate_followup: generate,
+          },
+          controller.signal,
+        );
+        if (
+          !mounted.current ||
+          controller.signal.aborted ||
+          flowRef.current.requestId !== requestId
+        )
+          return;
+        if (result.source === "fallback") {
+          addMessage({
+            kind: "interviewer",
+            text: "Personalized analysis is unavailable right now. We'll continue with a practice prompt.",
+          });
+        }
+        latest.star = result.star;
+        saveInterviewSession(value);
+        const text = generate ? result.followup : null;
+        send({ type: "analyzed", requestId, hasFollowup: Boolean(text) });
+        if (text) {
+          current.current = { text, kind: "followup" };
+          addMessage({ kind: "interviewer", text });
+          send({ type: "asked" });
+        }
+      } catch (error) {
+        if (
+          !mounted.current ||
+          controller.signal.aborted ||
+          flowRef.current.requestId !== requestId
+        )
+          return;
+        setFollowupError(true);
+        addMessage({
+          kind: "error",
+          text:
+            error instanceof Error
+              ? error.message
+              : "Couldn't analyze this answer. Retry or continue.",
+        });
+        send({ type: "failed", requestId });
+      }
+    },
+    [ensureSession, parent, interviewType, send, addMessage],
+  );
 
   const handleRecorded = useCallback(
     async (audio: Blob) => {
       const gazeTrack = finishGazeRef.current();
-      setTranscribing(true);
+      send({ type: "stop" });
+      const requestId = flowRef.current.requestId;
       try {
         const result = await transcribeAudio(audio);
+        if (!mounted.current || flowRef.current.requestId !== requestId) return;
         const transcript = result.text.trim();
         if (!transcript) {
           addMessage({
             kind: "interviewer",
-            text: "I didn't catch anything there. Try recording again, a bit louder.",
+            text: "I didn't catch anything. Please record your answer again.",
           });
+          send({ type: "transcribed", requestId, empty: true });
           return;
         }
-
+        const value = ensureSession();
         const tracked =
           gazeTrack && summarizeGaze([gazeTrack]).trackedMs >= MIN_TRACKED_MS;
-        saveCompletedInterview({
-          interviewType,
-          questionId: question.id,
+        value.turns.push({
+          id: crypto.randomUUID(),
+          kind: current.current.kind,
+          parentQuestionId: parent.id,
+          question: current.current.text,
+          competencies: parent.competencies,
           transcript,
           durationSec: result.duration,
           gazeTrack: showEyeContact && tracked ? gazeTrack : null,
-          eyeContactEnabled: showEyeContact,
+          star: null,
         });
-        setFinished(true);
-        router.push("/interview/complete");
+        setAnswerCount(value.turns.length);
+        saveInterviewSession(value);
+        addMessage({ kind: "candidate", text: transcript });
+        const ending = flowRef.current.ending;
+        send({ type: "transcribed", requestId });
+        if (ending) complete();
+        else await analyze(current.current.kind === "question");
       } catch (error) {
+        if (!mounted.current) return;
         addMessage({
           kind: "error",
           text:
             error instanceof Error ? error.message : "Transcription failed.",
         });
-      } finally {
-        setTranscribing(false);
+        send({ type: "failed", requestId });
       }
     },
-    [addMessage, interviewType, question.id, router, showEyeContact],
+    [
+      send,
+      ensureSession,
+      parent,
+      showEyeContact,
+      addMessage,
+      complete,
+      analyze,
+    ],
   );
 
   const recorder = useAudioRecorder(handleRecorded);
@@ -176,7 +335,8 @@ export function InterviewRoom({
     if (feed) feed.scrollTop = feed.scrollHeight;
   }, [messages, typing, transcribing, finished]);
 
-  const busy = transcribing || finished;
+  const busy = transcribing || finished || flow.phase === "analyzing";
+  const upcoming = nextQuestion(interviewType, askedIds);
   const recordDisabled = !asked || recorder.starting || busy;
   const recordLabel = recorder.isRecording
     ? "Stop recording"
@@ -186,10 +346,10 @@ export function InterviewRoom({
         ? "Transcribing…"
         : "Record answer";
 
-  function handleRecordClick() {
+  async function handleRecordClick() {
     if (recordDisabled) return;
     if (recorder.isRecording) recorder.stop();
-    else void recorder.start();
+    else if (await recorder.start()) send({ type: "record" });
   }
 
   return (
@@ -217,7 +377,7 @@ export function InterviewRoom({
                 id="practice-question"
                 className="mt-3 max-w-[26ch] text-2xl leading-snug font-semibold tracking-tight text-pretty sm:text-3xl"
               >
-                {question.text}
+                {parent.text}
               </h2>
             </div>
 
@@ -266,7 +426,9 @@ export function InterviewRoom({
               >
                 {asked
                   ? "The microphone starts when you record. Camera is optional."
-                  : "You can start recording after the interviewer’s introduction."}
+                  : flow.phase === "choosing_next"
+                    ? "Choose the next question, ask a follow-up, or complete your interview."
+                    : "Recording unlocks after the interviewer finishes asking."}
               </p>
               <p
                 role="status"
@@ -291,6 +453,75 @@ export function InterviewRoom({
                   <LevelMeter level={recorder.level} />
                 </div>
               )}
+              <p className="mt-5 mb-3 text-sm text-muted">
+                Question {askedIds.length}
+                {flow.followups > 0
+                  ? ` · Follow-up ${flow.followups} of 2`
+                  : ""}
+              </p>
+              <div className="flex flex-wrap gap-3">
+                {flow.phase === "choosing_next" && (
+                  <>
+                    {upcoming ? (
+                      <button
+                        className="action action-primary px-4"
+                        onClick={() => {
+                          const value = ensureSession();
+                          value.askedQuestionIds.push(upcoming.id);
+                          setAskedIds([...value.askedQuestionIds]);
+                          setParent(upcoming);
+                          current.current = {
+                            text: upcoming.text,
+                            kind: "question",
+                          };
+                          setFollowupError(false);
+                          send({ type: "next" });
+                          addMessage({
+                            kind: "interviewer",
+                            text: upcoming.text,
+                          });
+                          send({ type: "asked" });
+                        }}
+                      >
+                        Next question
+                      </button>
+                    ) : (
+                      <span>No more questions in this bank.</span>
+                    )}
+                    {flow.followups < 2 && (
+                      <button
+                        className="action action-secondary px-4"
+                        onClick={() => {
+                          send({ type: "another_followup" });
+                          void analyze(true);
+                        }}
+                      >
+                        {followupError
+                          ? "Retry follow-up"
+                          : "Ask another follow-up"}
+                      </button>
+                    )}
+                  </>
+                )}
+                <button
+                  className="action action-secondary px-4 disabled:opacity-50"
+                  disabled={
+                    finished ||
+                    recorder.starting ||
+                    (!answerCount && !recorder.isRecording && !transcribing)
+                  }
+                  onClick={() => {
+                    if (recorder.isRecording) {
+                      send({ type: "finish" });
+                      recorder.stop();
+                    } else if (transcribing) send({ type: "finish" });
+                    else complete();
+                  }}
+                >
+                  Complete interview
+                </button>
+              </div>
+
               {recorder.error && (
                 <p
                   role="alert"
@@ -372,12 +603,14 @@ export function InterviewRoom({
               {messages.map((message) => (
                 <MessageBubble key={message.id} message={message} />
               ))}
-              {typing && <TypingBubble />}
+              {(typing || flow.phase === "analyzing") && <TypingBubble />}
               {busy && (
                 <p className="text-sm text-muted">
                   {finished
                     ? "Your answer is ready. Opening your results…"
-                    : "Transcribing your answer…"}
+                    : flow.phase === "analyzing"
+                      ? "Thinking about your answer…"
+                      : "Transcribing your answer…"}
                 </p>
               )}
             </div>
@@ -390,10 +623,12 @@ export function InterviewRoom({
 
 function MessageBubble({ message }: { message: Message }) {
   const styles = {
+    candidate: "bg-zinc-700 text-zinc-100 ring-white/10",
     interviewer: "bg-indigo-500/10 text-indigo-100 ring-indigo-400/20",
     error: "bg-red-500/10 text-red-200 ring-red-400/30",
   }[message.kind];
   const title = {
+    candidate: "You",
     interviewer: "AI Interviewer",
     error: "Something went wrong",
   }[message.kind];

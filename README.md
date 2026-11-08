@@ -69,7 +69,7 @@ yarn dev
 
 ## Features so far
 
-**Interview flow** (`/start` → `/interview` → `/interview/complete`): the user picks an interview type, which unlocks its behavioral questions (`apps/web/src/lib/questions.ts`: each type's own questions, then ones shared by every type). In the interview, the AI interviewer introduces itself and asks the question, with a typing indicator between messages; recording unlocks once the question is asked. After the answer is transcribed, the completion page shows eye contact stats (or "Camera was not used") and STAR feedback from `POST /feedback`. The transcript and gaze track are handed to that page through `sessionStorage`, so gaze data stays in the browser.
+**Interview flow** (`/start` → `/interview` → `/interview/complete`): the user picks an interview type, which unlocks its behavioral questions (`apps/web/src/lib/questions.ts`: each type's own questions, then ones shared by every type). In the interview, the AI interviewer introduces itself and asks the question, with a typing indicator between messages; recording unlocks once the question is asked. After each main answer is transcribed, a STAR-aware follow-up is asked. After answering it, users can choose the next bank question, an optional second follow-up, or Complete interview. Only completion opens the results page and requests feedback. The completion page shows eye contact stats (or "Camera was not used") and STAR feedback from `POST /feedback`. The transcript and gaze track are handed to that page through `sessionStorage`, so gaze data stays in the browser.
 
 - `POST /feedback` runs the same Llama model as resume analysis. It looks at the Situation, Task, Action, and Result, lists strengths and things to improve (no score), and can suggest a better-fitting experience from the user's newest resume profile. The API reads that profile from Supabase using the user's own token, so RLS still applies.
 
@@ -130,3 +130,5 @@ Real secrets live in `apps/web/.env.local` and `apps/api/.env`, which git ignore
 ## Privacy
 
 Practice recordings and study participant data are sensitive. Store them only in Supabase storage (never in this repo). Present delivery feedback such as gaze and vocal patterns as coaching suggestions, not as measures of confidence or ability.
+
+##
