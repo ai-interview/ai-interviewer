@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
+import { BrandMark } from "@/components/BrandMark";
 import { createClient } from "@/lib/supabase/client";
 
 type AuthFormProps = { mode: "login" | "signup" };
@@ -68,15 +69,18 @@ export function AuthForm({ mode }: AuthFormProps) {
   }
 
   return (
-    <main className="flex min-h-full flex-1 items-center justify-center bg-zinc-950 px-4 py-12 text-zinc-100">
-      <div className="w-full max-w-sm rounded-2xl bg-zinc-900 p-6 ring-1 ring-white/10">
-        <Link href="/" className="text-sm font-semibold tracking-tight">
-          HireVue AI
+    <main className="app-backdrop flex min-h-full flex-1 items-center justify-center px-4 py-12">
+      <div className="w-full max-w-sm rounded-2xl border border-edge bg-panel/90 p-6 shadow-xl shadow-black/5">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2.5 rounded-md text-sm font-semibold tracking-tight"
+        >
+          <BrandMark />
         </Link>
         <h1 className="mt-4 text-2xl font-semibold tracking-tight">
           {isSignup ? "Create your account" : "Welcome back"}
         </h1>
-        <p className="mt-1 text-sm text-zinc-400">
+        <p className="mt-1 text-sm text-muted">
           {isSignup
             ? "Sign up to practice interviews and save your progress."
             : "Log in to continue practicing."}
@@ -92,7 +96,7 @@ export function AuthForm({ mode }: AuthFormProps) {
                 autoComplete="name"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="rounded-lg bg-zinc-800 px-3 py-2 ring-1 ring-white/10 outline-none focus:ring-indigo-400"
+                className="rounded-lg border border-edge bg-background/60 px-3 py-2 outline-none focus:border-accent"
               />
             </label>
           )}
@@ -105,7 +109,7 @@ export function AuthForm({ mode }: AuthFormProps) {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="rounded-lg bg-zinc-800 px-3 py-2 ring-1 ring-white/10 outline-none focus:ring-indigo-400"
+              className="rounded-lg border border-edge bg-background/60 px-3 py-2 outline-none focus:border-accent"
             />
           </label>
 
@@ -118,32 +122,29 @@ export function AuthForm({ mode }: AuthFormProps) {
               autoComplete={isSignup ? "new-password" : "current-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="rounded-lg bg-zinc-800 px-3 py-2 ring-1 ring-white/10 outline-none focus:ring-indigo-400"
+              className="rounded-lg border border-edge bg-background/60 px-3 py-2 outline-none focus:border-accent"
             />
           </label>
 
           {error && (
-            <p className="text-sm text-red-400" role="alert">
+            <p className="text-sm text-red-700" role="alert">
               {error}
             </p>
           )}
-          {notice && <p className="text-sm text-emerald-400">{notice}</p>}
+          {notice && <p className="text-sm text-emerald-700">{notice}</p>}
 
           <button
             type="submit"
             disabled={loading}
-            className="rounded-full bg-indigo-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="action action-primary disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? "Please wait..." : isSignup ? "Sign up" : "Log in"}
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-zinc-400">
+        <p className="mt-6 text-center text-sm text-muted">
           {isSignup ? "Already have an account? " : "First time here? "}
-          <Link
-            href={isSignup ? "/login" : "/signup"}
-            className="font-medium text-indigo-300 hover:underline"
-          >
+          <Link href={isSignup ? "/login" : "/signup"} className="link">
             {isSignup ? "Log in" : "Create an account"}
           </Link>
         </p>

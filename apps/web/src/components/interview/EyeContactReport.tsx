@@ -106,7 +106,7 @@ export function EyeContactReport({
   const share = summary.share;
 
   return (
-    <div className="space-y-4 rounded-xl bg-[#18181b] p-3 text-sm ring-1 ring-white/10">
+    <div className="space-y-4 rounded-2xl bg-[#18181b] p-4 text-sm text-zinc-100 ring-1 ring-black/5 sm:p-5">
       <div className="flex items-baseline justify-between">
         <h3 className="text-xs font-medium text-zinc-400">
           Eye contact

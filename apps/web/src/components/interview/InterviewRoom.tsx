@@ -6,20 +6,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { GazeDebugOverlay } from "@/components/interview/GazeDebugOverlay";
 import { GazeDebugPanel } from "@/components/interview/GazeDebugPanel";
-import { CameraIcon, CameraOffIcon } from "@/components/interview/icons";
 import { VideoTile } from "@/components/interview/VideoTile";
 import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import { useCamera } from "@/hooks/useCamera";
+import { useDimCamera } from "@/hooks/useDimCamera";
 import { useGazeDebug } from "@/hooks/useGazeDebug";
 import { useGazeTracker } from "@/hooks/useGazeTracker";
 import { transcribeAudio, getFollowUp } from "@/lib/api";
-import { interviewTypeLabel, type InterviewTypeId } from "@/lib/interviewTypes";
+import {
+  interviewTypeLabel,
+  type InterviewMode,
+  type InterviewTypeId,
+} from "@/lib/interviewTypes";
 import {
   saveInterviewSession,
   type InterviewSession,
   type InterviewTurn,
 } from "@/lib/interviewSession";
-import { initialFlow, interviewReducer, type Event } from "@/lib/interviewFlow";
+import { createFlow, interviewReducer, type Event } from "@/lib/interviewFlow";
 import { formatTime } from "@/lib/format";
 import type { GazeCenter } from "@/lib/gaze/classify";
 import { summarizeGaze, type GazeTrack } from "@/lib/gaze/summarize";
@@ -37,6 +41,9 @@ const MIN_TRACKED_MS = 1000;
 // The gaze debug tools are for tuning eye contact tracking; hide them in production.
 const SHOW_GAZE_DEBUG = process.env.NODE_ENV === "development";
 
+// The interviewer goes by a person's name but always introduces itself as an AI.
+const INTERVIEWER_NAME = "Maya";
+
 // Pacing for the interviewer's intro, so it reads like someone typing.
 const FIRST_MESSAGE_DELAY_MS = 500;
 const PAUSE_BETWEEN_MESSAGES_MS = 600;
@@ -49,18 +56,22 @@ function typingMs(text: string) {
 function introScript(
   displayName: string | null,
   interviewType: InterviewTypeId,
+  mode: InterviewMode,
   question: Question,
 ) {
   const label = interviewTypeLabel(interviewType).toLowerCase();
   return [
-    `Hi ${displayName ?? "there"}, my name is AI Interviewer. You've chosen a ${label} interview.`,
-    "Let's keep things straightforward: I'll ask you a question, and you just hit record to answer. Press stop when you're done.",
+    `Hi ${displayName ?? "there"}, I'm ${INTERVIEWER_NAME}, your AI interviewer. You've chosen a ${label} interview.`,
+    mode === "one-off"
+      ? "I'll ask you one question. Hit record to answer and press stop when you're done, and I'll take you straight to your feedback."
+      : "Let's keep things straightforward: I'll ask you a question, and you just hit record to answer. Press stop when you're done.",
     question.text,
   ];
 }
 
 export function InterviewRoom({
   interviewType,
+  mode,
   question,
   displayName,
   cameraOnStart,
@@ -68,6 +79,7 @@ export function InterviewRoom({
   gazeCenter,
 }: {
   interviewType: InterviewTypeId;
+  mode: InterviewMode;
   question: Question;
   displayName: string | null;
   cameraOnStart: boolean;
@@ -77,13 +89,14 @@ export function InterviewRoom({
 }) {
   const router = useRouter();
   const camera = useCamera(cameraOnStart);
+  const [dimCamera, toggleDimCamera] = useDimCamera();
   const [gazeDebugOn, setGazeDebugOn] = useState(false);
   const gazeDebug = useGazeDebug(camera.stream, SHOW_GAZE_DEBUG && gazeDebugOn);
   const [messages, setMessages] = useState<Message[]>([]);
   const [typing, setTyping] = useState(false);
   // Recording unlocks once the interviewer has asked the question.
-  const [flow, setFlow] = useState(initialFlow);
-  const flowRef = useRef(initialFlow);
+  const [flow, setFlow] = useState(() => createFlow(mode));
+  const flowRef = useRef(flow);
   const send = useCallback((event: Event) => {
     flowRef.current = interviewReducer(flowRef.current, event);
     setFlow(flowRef.current);
@@ -108,6 +121,7 @@ export function InterviewRoom({
         version: 2,
         id: crypto.randomUUID(),
         interviewType,
+        mode,
         status: "active",
         askedQuestionIds: [question.id],
         turns: [],
@@ -115,7 +129,7 @@ export function InterviewRoom({
         feedback: {},
       };
     return session.current;
-  }, [interviewType, question.id, showEyeContact]);
+  }, [interviewType, mode, question.id, showEyeContact]);
   const complete = useCallback(() => {
     const value = ensureSession();
     if (!value.turns.length) return;
@@ -155,8 +169,8 @@ export function InterviewRoom({
   }, []);
 
   const script = useMemo(
-    () => introScript(displayName, interviewType, question),
-    [displayName, interviewType, question],
+    () => introScript(displayName, interviewType, mode, question),
+    [displayName, interviewType, mode, question],
   );
 
   useEffect(() => {
@@ -294,7 +308,7 @@ export function InterviewRoom({
         setAnswerCount(value.turns.length);
         saveInterviewSession(value);
         addMessage({ kind: "candidate", text: transcript });
-        const ending = flowRef.current.ending;
+        const ending = flowRef.current.ending || mode === "one-off";
         send({ type: "transcribed", requestId });
         if (ending) complete();
         else await analyze(current.current.kind === "question");
@@ -316,6 +330,7 @@ export function InterviewRoom({
       addMessage,
       complete,
       analyze,
+      mode,
     ],
   );
 
@@ -335,6 +350,7 @@ export function InterviewRoom({
     if (feed) feed.scrollTop = feed.scrollHeight;
   }, [messages, typing, transcribing, finished]);
 
+  const oneOff = mode === "one-off";
   const busy = transcribing || finished || flow.phase === "analyzing";
   const upcoming = nextQuestion(interviewType, askedIds);
   const recordDisabled = !asked || recorder.starting || busy;
@@ -353,158 +369,250 @@ export function InterviewRoom({
   }
 
   return (
-    <>
+    // On wide screens the page fits the window: the camera and chat flex to
+    // fill whatever height the header and question leave them.
+    <div className="flex flex-col lg:h-dvh">
       <AppHeader />
 
-      <main className="mx-auto w-full max-w-6xl px-5 pt-8 pb-16 sm:px-8 sm:pt-14">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Practice interview
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted sm:text-base">
-          {interviewTypeLabel(interviewType)}
-        </p>
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-5 pt-6 pb-10 sm:px-8 lg:min-h-0 lg:overflow-y-auto lg:pt-5 lg:pb-6">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Practice interview
+          </h1>
+          <p className="text-sm text-muted">
+            {interviewTypeLabel(interviewType)}
+            {oneOff && " · One-off"}
+          </p>
+        </div>
 
-        <div className="mt-7 grid items-start gap-5 sm:mt-9 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-6">
+        {/* Your camera beside the interviewer, up top near the real webcam. */}
+        <div className="mt-4 grid gap-4 lg:min-h-[18rem] lg:flex-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-5">
           <section
-            aria-labelledby="practice-question"
-            className="min-w-0 overflow-hidden rounded-2xl border border-edge bg-panel"
+            aria-label="Your camera"
+            className="flex min-w-0 flex-col gap-3 rounded-3xl bg-ink p-3 text-white sm:p-4"
           >
-            <div className="border-b border-edge bg-indigo-400/5 px-5 py-6 sm:px-8 sm:py-8">
-              <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">
-                Practice question
-              </p>
-              <h2
-                id="practice-question"
-                className="mt-3 max-w-[26ch] text-2xl leading-snug font-semibold tracking-tight text-pretty sm:text-3xl"
+            <VideoTile
+              label="You"
+              className="lg:aspect-auto lg:min-h-0 lg:flex-1"
+              stream={camera.stream}
+              mirrored
+              dimmed={dimCamera}
+              placeholder={
+                <p className="max-w-[28ch] px-6 text-center text-sm leading-relaxed text-white/70">
+                  {camera.starting
+                    ? "Starting your camera…"
+                    : showEyeContact
+                      ? "Your camera is off. Turn it on to see your eye contact afterward."
+                      : "Your camera is off. It's optional."}
+                </p>
+              }
+              overlay={
+                gazeDebugOn && (
+                  <GazeDebugOverlay
+                    frame={
+                      gazeDebug.tracking.status === "running"
+                        ? gazeDebug.tracking.frame
+                        : null
+                    }
+                    mirrored
+                  />
+                )
+              }
+            />
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!camera.starting) camera.toggle();
+                }}
+                aria-label="Camera"
+                aria-pressed={camera.isOn}
+                aria-disabled={camera.starting}
+                className="inline-flex min-h-9 items-center gap-2 rounded-full bg-white/10 px-3.5 text-sm font-medium hover:bg-white/15 motion-safe:transition motion-safe:active:scale-[0.97]"
               >
-                {parent.text}
-              </h2>
-            </div>
-
-            <div className="px-5 py-5 sm:px-8 sm:py-7">
-              <div className="flex flex-wrap items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className={`size-2 rounded-full transition-colors ${camera.isOn ? "bg-emerald-400" : "bg-white/40"}`}
+                />
+                {camera.starting
+                  ? "Starting camera…"
+                  : camera.isOn
+                    ? "Camera on"
+                    : "Camera off"}
+              </button>
+              {SHOW_GAZE_DEBUG && (
                 <button
                   type="button"
-                  onClick={handleRecordClick}
-                  aria-disabled={recordDisabled}
-                  aria-describedby="recording-help"
-                  className={`action min-w-40 px-4 ${recorder.isRecording ? "action-stop" : "action-primary"}`}
+                  onClick={() => setGazeDebugOn((on) => !on)}
+                  aria-pressed={gazeDebugOn}
+                  className="rounded-md px-2 py-1 text-xs font-medium text-white/60 hover:text-white aria-pressed:text-amber-300"
+                >
+                  Gaze debug
+                </button>
+              )}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={dimCamera}
+                disabled={!camera.stream}
+                onClick={() => toggleDimCamera()}
+                className="inline-flex items-center gap-2.5 rounded-full text-sm text-white/80 disabled:opacity-40"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${dimCamera ? "bg-accent" : "bg-white/20"}`}
                 >
                   <span
-                    aria-hidden="true"
-                    className={`size-2.5 bg-current ${recorder.isRecording ? "rounded-xs" : "rounded-full"}`}
+                    className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white transition ${dimCamera ? "translate-x-5" : ""}`}
                   />
-                  {recordLabel}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!camera.starting) camera.toggle();
-                  }}
-                  aria-label="Camera"
-                  aria-pressed={camera.isOn}
-                  aria-disabled={camera.starting}
-                  className="action action-secondary px-4"
-                >
-                  {camera.isOn ? (
-                    <CameraIcon className="size-[18px]" />
-                  ) : (
-                    <CameraOffIcon className="size-[18px]" />
-                  )}
-                  {camera.starting
-                    ? "Starting camera…"
-                    : camera.isOn
-                      ? "Camera on"
-                      : "Camera off"}
-                </button>
-              </div>
-
-              <p
-                id="recording-help"
-                className="mt-3 text-sm leading-relaxed text-muted"
+                </span>
+                Dim view
+              </button>
+            </div>
+            {camera.error && (
+              <p role="alert" className="text-sm leading-relaxed text-red-300">
+                {camera.error} You can still record with your microphone.
+              </p>
+            )}
+          </section>
+          <div className="relative min-w-0">
+            <section
+              aria-labelledby="interviewer-heading"
+              className="flex min-w-0 flex-col rounded-3xl border border-edge bg-panel lg:absolute lg:inset-0"
+            >
+              <h2
+                id="interviewer-heading"
+                className="border-b border-edge px-5 py-3 font-semibold sm:px-6"
               >
-                {asked
-                  ? "The microphone starts when you record. Camera is optional."
-                  : flow.phase === "choosing_next"
-                    ? "Choose the next question, ask a follow-up, or complete your interview."
-                    : "Recording unlocks after the interviewer finishes asking."}
-              </p>
-              <p
-                role="status"
-                className={
-                  recorder.starting ? "mt-3 text-sm text-accent" : "sr-only"
-                }
+                Interviewer
+              </h2>
+              <div
+                ref={feedRef}
+                role="log"
+                aria-labelledby="interviewer-heading"
+                tabIndex={0}
+                className="max-h-[26rem] flex-1 overflow-y-auto rounded-b-3xl px-5 py-4 sm:px-6 lg:max-h-none"
               >
-                {recorder.starting
-                  ? "Allow microphone access in your browser to start."
-                  : recorder.isRecording
-                    ? "Microphone is recording."
-                    : asked && !busy
-                      ? "Ready to record."
-                      : ""}
-              </p>
-              {recorder.isRecording && (
-                <div className="mt-4 flex items-center gap-3 text-sm">
-                  <span className="font-medium text-red-200">Recording</span>
-                  <span className="font-mono tabular-nums" aria-live="off">
-                    {formatTime(recorder.elapsedMs)}
-                  </span>
-                  <LevelMeter level={recorder.level} />
-                </div>
-              )}
-              <p className="mt-5 mb-3 text-sm text-muted">
-                Question {askedIds.length}
-                {flow.followups > 0
-                  ? ` · Follow-up ${flow.followups} of 2`
-                  : ""}
-              </p>
-              <div className="flex flex-wrap gap-3">
-                {flow.phase === "choosing_next" && (
-                  <>
-                    {upcoming ? (
-                      <button
-                        className="action action-primary px-4"
-                        onClick={() => {
-                          const value = ensureSession();
-                          value.askedQuestionIds.push(upcoming.id);
-                          setAskedIds([...value.askedQuestionIds]);
-                          setParent(upcoming);
-                          current.current = {
-                            text: upcoming.text,
-                            kind: "question",
-                          };
-                          setFollowupError(false);
-                          send({ type: "next" });
-                          addMessage({
-                            kind: "interviewer",
-                            text: upcoming.text,
-                          });
-                          send({ type: "asked" });
-                        }}
-                      >
-                        Next question
-                      </button>
-                    ) : (
-                      <span>No more questions in this bank.</span>
-                    )}
-                    {flow.followups < 2 && (
-                      <button
-                        className="action action-secondary px-4"
-                        onClick={() => {
-                          send({ type: "another_followup" });
-                          void analyze(true);
-                        }}
-                      >
-                        {followupError
-                          ? "Retry follow-up"
-                          : "Ask another follow-up"}
-                      </button>
-                    )}
-                  </>
+                {messages.length === 0 && !typing && (
+                  <p className="text-sm text-muted">
+                    {INTERVIEWER_NAME} will be ready in a moment.
+                  </p>
                 )}
+                {messages.map((message, index) => (
+                  <MessageBubble
+                    key={message.id}
+                    message={message}
+                    first={messages[index - 1]?.kind !== message.kind}
+                  />
+                ))}
+                {(typing || flow.phase === "analyzing") && (
+                  <TypingBubble
+                    continues={messages.at(-1)?.kind === "interviewer"}
+                  />
+                )}
+                {busy && (
+                  <p className="mt-3 text-sm text-muted">
+                    {finished
+                      ? "Your answer is ready. Opening your results…"
+                      : flow.phase === "analyzing"
+                        ? "Thinking about your answer…"
+                        : "Transcribing your answer…"}
+                  </p>
+                )}
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <section
+          aria-labelledby="practice-question"
+          className="mt-4 shrink-0 rounded-3xl bg-ink p-5 text-white sm:px-7 sm:py-6 lg:mt-5"
+        >
+          <p className="text-xs font-semibold tracking-[0.16em] text-sand-light uppercase">
+            {oneOff ? "Practice question" : `Question ${askedIds.length}`}
+            {flow.followups > 0 && ` · Follow-up ${flow.followups} of 2`}
+          </p>
+          <h2
+            id="practice-question"
+            className="mt-2 max-w-[48ch] text-xl leading-snug font-semibold tracking-tight text-pretty sm:text-2xl"
+          >
+            {parent.text}
+          </h2>
+
+          <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+            <button
+              type="button"
+              onClick={handleRecordClick}
+              aria-disabled={recordDisabled}
+              aria-describedby="recording-help"
+              className={`action min-w-40 px-5 aria-disabled:bg-white/10 aria-disabled:text-white/50 ${recorder.isRecording ? "action-stop" : "action-primary"}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`size-2.5 bg-current ${recorder.isRecording ? "rounded-xs" : "rounded-full"}`}
+              />
+              {recordLabel}
+            </button>
+            {recorder.isRecording && (
+              <div className="flex items-center gap-3 text-sm">
+                <span className="font-medium text-red-300">Recording</span>
+                <span className="font-mono tabular-nums" aria-live="off">
+                  {formatTime(recorder.elapsedMs)}
+                </span>
+                <LevelMeter level={recorder.level} />
+              </div>
+            )}
+            <div className="flex flex-wrap gap-3 sm:ml-auto">
+              {flow.phase === "choosing_next" && !oneOff && (
+                <>
+                  {upcoming ? (
+                    <button
+                      className="action action-primary px-4"
+                      onClick={() => {
+                        const value = ensureSession();
+                        value.askedQuestionIds.push(upcoming.id);
+                        setAskedIds([...value.askedQuestionIds]);
+                        setParent(upcoming);
+                        current.current = {
+                          text: upcoming.text,
+                          kind: "question",
+                        };
+                        setFollowupError(false);
+                        send({ type: "next" });
+                        addMessage({
+                          kind: "interviewer",
+                          text: upcoming.text,
+                        });
+                        send({ type: "asked" });
+                      }}
+                    >
+                      Next question
+                    </button>
+                  ) : (
+                    <span className="text-sm text-white/60">
+                      No more questions in this bank.
+                    </span>
+                  )}
+                  {flow.followups < 2 && (
+                    <button
+                      className="action bg-white/10 px-4 text-white hover:bg-white/15"
+                      onClick={() => {
+                        send({ type: "another_followup" });
+                        void analyze(true);
+                      }}
+                    >
+                      {followupError
+                        ? "Retry follow-up"
+                        : "Ask another follow-up"}
+                    </button>
+                  )}
+                </>
+              )}
+              {/* A one-off interview completes itself once the answer is
+              transcribed; the button is only a retry if saving failed. */}
+              {(!oneOff || flow.phase === "choosing_next") && (
                 <button
-                  className="action action-secondary px-4 disabled:opacity-50"
+                  className="action bg-white/10 px-4 text-white hover:bg-white/15 disabled:opacity-50"
                   disabled={
                     finished ||
                     recorder.starting ||
@@ -520,139 +628,116 @@ export function InterviewRoom({
                 >
                   Complete interview
                 </button>
-              </div>
-
-              {recorder.error && (
-                <p
-                  role="alert"
-                  className="mt-3 text-sm leading-relaxed text-red-200"
-                >
-                  {recorder.error}
-                </p>
-              )}
-              {camera.error && (
-                <p
-                  role="alert"
-                  className="mt-3 text-sm leading-relaxed text-red-200"
-                >
-                  {camera.error} You can still record with your microphone.
-                </p>
-              )}
-              {camera.stream && (
-                <div
-                  className={`mt-5 ${gazeDebugOn ? "max-w-md" : "max-w-60"}`}
-                >
-                  <VideoTile
-                    label="Camera preview"
-                    stream={camera.stream}
-                    mirrored
-                    placeholder={null}
-                    overlay={
-                      gazeDebugOn && (
-                        <GazeDebugOverlay
-                          frame={
-                            gazeDebug.tracking.status === "running"
-                              ? gazeDebug.tracking.frame
-                              : null
-                          }
-                          mirrored
-                        />
-                      )
-                    }
-                  />
-                </div>
-              )}
-              {SHOW_GAZE_DEBUG && (
-                <button
-                  type="button"
-                  onClick={() => setGazeDebugOn((on) => !on)}
-                  aria-pressed={gazeDebugOn}
-                  className="mt-4 rounded-md px-2 py-1 text-xs font-medium text-muted hover:text-foreground aria-pressed:text-amber-300"
-                >
-                  Gaze debug
-                </button>
               )}
             </div>
-            {gazeDebugOn && (
-              <GazeDebugPanel cameraOn={camera.isOn} debug={gazeDebug} />
-            )}
-          </section>
-
-          <section
-            aria-labelledby="interviewer-heading"
-            className="min-w-0 rounded-2xl border border-edge bg-panel"
+          </div>
+          <p
+            id="recording-help"
+            className="mt-3 max-w-[48ch] text-sm leading-relaxed text-white/60"
           >
-            <h2
-              id="interviewer-heading"
-              className="border-b border-edge px-5 py-4 font-semibold sm:px-6"
+            {asked
+              ? oneOff
+                ? "The microphone starts when you record. Press stop when you're done to see your feedback."
+                : "The microphone starts when you record. Camera is optional."
+              : flow.phase === "choosing_next"
+                ? oneOff
+                  ? "Your answer is saved. Complete your interview to see your feedback."
+                  : "Choose the next question, ask a follow-up, or complete your interview."
+                : "Recording unlocks after the interviewer finishes asking."}
+          </p>
+          <p
+            role="status"
+            className={
+              recorder.starting ? "mt-3 text-sm text-sand-light" : "sr-only"
+            }
+          >
+            {recorder.starting
+              ? "Allow microphone access in your browser to start."
+              : recorder.isRecording
+                ? "Microphone is recording."
+                : asked && !busy
+                  ? "Ready to record."
+                  : ""}
+          </p>
+          {recorder.error && (
+            <p
+              role="alert"
+              className="mt-3 text-sm leading-relaxed text-red-300"
             >
-              Interviewer
-            </h2>
-            <div
-              ref={feedRef}
-              role="log"
-              aria-labelledby="interviewer-heading"
-              tabIndex={0}
-              className="max-h-[26rem] space-y-3 overflow-y-auto rounded-b-2xl px-5 py-5 sm:px-6"
-            >
-              {messages.length === 0 && !typing && (
-                <p className="text-sm text-muted">
-                  The interviewer will be ready in a moment.
-                </p>
-              )}
-              {messages.map((message) => (
-                <MessageBubble key={message.id} message={message} />
-              ))}
-              {(typing || flow.phase === "analyzing") && <TypingBubble />}
-              {busy && (
-                <p className="text-sm text-muted">
-                  {finished
-                    ? "Your answer is ready. Opening your results…"
-                    : flow.phase === "analyzing"
-                      ? "Thinking about your answer…"
-                      : "Transcribing your answer…"}
-                </p>
-              )}
-            </div>
+              {recorder.error}
+            </p>
+          )}
+        </section>
+
+        {gazeDebugOn && (
+          <section
+            aria-label="Gaze debug"
+            className="mt-4 shrink-0 overflow-hidden rounded-2xl border border-edge bg-panel"
+          >
+            <GazeDebugPanel cameraOn={camera.isOn} debug={gazeDebug} />
           </section>
-        </div>
+        )}
       </main>
-    </>
+    </div>
   );
 }
 
-function MessageBubble({ message }: { message: Message }) {
+/**
+ * Messages in a row from the same sender bunch together like a texting app:
+ * one name above the run, tight spacing, and squared-off corners where the
+ * bubbles meet.
+ */
+function MessageBubble({
+  message,
+  first,
+}: {
+  message: Message;
+  /** Starts a run of messages from this sender. */
+  first: boolean;
+}) {
+  const mine = message.kind === "candidate";
   const styles = {
-    candidate: "bg-zinc-700 text-zinc-100 ring-white/10",
-    interviewer: "bg-indigo-500/10 text-indigo-100 ring-indigo-400/20",
-    error: "bg-red-500/10 text-red-200 ring-red-400/30",
+    candidate: "bg-accent text-white",
+    interviewer: "bg-panel-raised text-foreground",
+    error: "bg-red-50 text-red-800 ring-1 ring-red-200",
   }[message.kind];
+  const corners = mine
+    ? `rounded-br-md ${first ? "" : "rounded-tr-md"}`
+    : `rounded-bl-md ${first ? "" : "rounded-tl-md"}`;
   const title = {
     candidate: "You",
-    interviewer: "AI Interviewer",
+    interviewer: INTERVIEWER_NAME,
     error: "Something went wrong",
   }[message.kind];
 
   return (
-    <div className={`rounded-xl p-3 text-sm ring-1 ${styles}`}>
-      <div className="mb-1 text-xs font-medium opacity-70">{title}</div>
-      <p className="leading-relaxed whitespace-pre-wrap">{message.text}</p>
+    <div
+      className={`flex flex-col ${mine ? "items-end" : "items-start"} ${first ? "mt-3 first:mt-0" : "mt-1"}`}
+    >
+      {first && (
+        <div className="mb-1 px-1 text-xs font-medium text-muted">{title}</div>
+      )}
+      <p
+        className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${styles} ${corners}`}
+      >
+        {message.text}
+      </p>
     </div>
   );
 }
 
 /** Three bouncing dots, like a texting app shows while the other side types. */
-function TypingBubble() {
+function TypingBubble({ continues }: { continues: boolean }) {
   return (
     <div
-      className="flex w-fit items-center gap-1 rounded-xl bg-indigo-500/10 px-4 py-3 ring-1 ring-indigo-400/20"
+      className={`flex w-fit items-center gap-1 rounded-2xl rounded-bl-md bg-panel-raised px-4 py-3 ${continues ? "mt-1 rounded-tl-md" : "mt-3 first:mt-0"}`}
       role="status"
-      aria-label="AI Interviewer is typing"
+      aria-label={`${INTERVIEWER_NAME} is typing`}
     >
       {[0, 150, 300].map((delay) => (
         <span
           key={delay}
-          className="h-2 w-2 rounded-full bg-indigo-300 motion-safe:animate-bounce"
+          className="h-2 w-2 rounded-full bg-muted motion-safe:animate-bounce"
           style={{ animationDelay: `${delay}ms` }}
           aria-hidden
         />
@@ -667,7 +752,7 @@ function LevelMeter({ level }: { level: number }) {
       {Array.from({ length: 12 }, (_, index) => (
         <span
           key={index}
-          className={`w-1 rounded-full ${index / 12 < level ? "bg-red-200" : "bg-zinc-600"}`}
+          className={`w-1 rounded-full ${index / 12 < level ? "bg-red-400" : "bg-white/20"}`}
           style={{ height: `${8 + ((index * 5) % 9)}px` }}
         />
       ))}

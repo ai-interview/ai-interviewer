@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default async function InterviewCompletePage() {
   const profile = await createClient().then(loadProfile);
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-zinc-950 text-zinc-100">
+    <div className="app-backdrop flex min-h-full flex-1 flex-col">
       <AppHeader />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10">
         <InterviewSummary calibrated={profile.gazeCalibration !== null} />

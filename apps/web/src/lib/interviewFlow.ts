@@ -1,3 +1,5 @@
+import type { InterviewMode } from "./interviewTypes";
+
 /** Pure flow foundation; the room will adopt this in stage 4. */
 export type Phase =
   | "intro"
@@ -9,17 +11,16 @@ export type Phase =
   | "choosing_next"
   | "wrapping_up";
 export type Flow = {
+  /** One-off interviews end after the first answer, with no follow-ups. */
+  mode: InterviewMode;
   phase: Phase;
   requestId: number;
   followups: number;
   ending: boolean;
 };
-export const initialFlow: Flow = {
-  phase: "intro",
-  requestId: 0,
-  followups: 0,
-  ending: false,
-};
+export function createFlow(mode: InterviewMode): Flow {
+  return { mode, phase: "intro", requestId: 0, followups: 0, ending: false };
+}
 export type Event =
   | {
       type:
@@ -58,7 +59,7 @@ export function interviewReducer(state: Flow, event: Event): Flow {
         ...state,
         phase: event.empty
           ? "awaiting_answer"
-          : state.ending
+          : state.ending || state.mode === "one-off"
             ? "wrapping_up"
             : "analyzing",
         ending: event.empty ? false : state.ending,
@@ -76,11 +77,17 @@ export function interviewReducer(state: Flow, event: Event): Flow {
         ending: false,
       };
     case "next":
-      return state.phase === "choosing_next"
-        ? { ...initialFlow, phase: "asking", requestId: state.requestId + 1 }
+      return state.phase === "choosing_next" && state.mode === "continuous"
+        ? {
+            ...createFlow(state.mode),
+            phase: "asking",
+            requestId: state.requestId + 1,
+          }
         : state;
     case "another_followup":
-      return state.phase === "choosing_next" && state.followups < 2
+      return state.phase === "choosing_next" &&
+        state.mode === "continuous" &&
+        state.followups < 2
         ? { ...state, phase: "analyzing", requestId: state.requestId + 1 }
         : state;
     case "finish":

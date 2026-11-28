@@ -68,7 +68,7 @@ export function GazeCalibrationSettings({
         />
       ) : (
         <>
-          <p className="text-sm text-zinc-400" suppressHydrationWarning>
+          <p className="text-sm text-muted" suppressHydrationWarning>
             {calibration
               ? `Calibrated on ${new Date(calibration.calibratedAt).toLocaleDateString()}.`
               : "Not calibrated. Using the default, which assumes your camera sits centered above your screen."}
@@ -81,7 +81,7 @@ export function GazeCalibrationSettings({
                 setStatus("calibrating");
               }}
               disabled={status === "saving"}
-              className="rounded-full bg-indigo-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white transition hover:bg-accent-hover motion-safe:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {status === "saving"
                 ? "Saving..."
@@ -94,7 +94,7 @@ export function GazeCalibrationSettings({
                 type="button"
                 onClick={() => save(null, "Back to the default.")}
                 disabled={status === "saving"}
-                className="text-sm text-zinc-400 transition hover:text-zinc-100 disabled:opacity-50"
+                className="text-sm text-muted transition hover:text-foreground disabled:opacity-50"
               >
                 Reset to default
               </button>
@@ -105,7 +105,7 @@ export function GazeCalibrationSettings({
 
       {message && (
         <p
-          className={`mt-3 text-sm ${message.kind === "saved" ? "text-emerald-400" : "text-red-400"}`}
+          className={`mt-3 text-sm ${message.kind === "saved" ? "text-emerald-700" : "text-red-700"}`}
           role={message.kind === "error" ? "alert" : undefined}
         >
           {message.text}
@@ -188,7 +188,7 @@ function CalibrationSession({
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-zinc-300">
+      <p className="text-sm text-foreground/80">
         Sit the way you do for interviews. When you press Start, look straight
         at your camera lens, not the screen, for about{" "}
         {Math.round(CALIBRATION_MS / 1000)} seconds.
@@ -199,15 +199,15 @@ function CalibrationSession({
         stream={camera.stream}
         mirrored
         placeholder={
-          <span className="text-sm text-zinc-400">
+          <span className="text-sm text-white/70">
             {trackingError ?? "Starting your camera..."}
           </span>
         }
         overlay={
           busy && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-zinc-950/95 px-6 text-center">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-ink/90 px-6 text-center text-white">
               <span className="text-lg font-medium">Look at your camera</span>
-              <span className="animate-pulse text-sm text-zinc-400">
+              <span className="animate-pulse text-sm text-white/70">
                 {phase === "lead-in" ? "Get ready..." : "Hold still..."}
               </span>
             </div>
@@ -217,14 +217,14 @@ function CalibrationSession({
 
       {!busy && (
         <p
-          className={`text-sm ${trackingError ? "text-red-400" : "text-zinc-400"}`}
+          className={`text-sm ${trackingError ? "text-red-700" : "text-muted"}`}
           role={trackingError ? "alert" : undefined}
         >
           {trackingError ?? hint}
         </p>
       )}
       {error && !busy && (
-        <p className="text-sm text-red-400" role="alert">
+        <p className="text-sm text-red-700" role="alert">
           {error}
         </p>
       )}
@@ -237,14 +237,14 @@ function CalibrationSession({
             setPhase("lead-in");
           }}
           disabled={busy || !faceFound}
-          className="rounded-full bg-indigo-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white transition hover:bg-accent-hover motion-safe:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
         >
           Start
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="text-sm text-zinc-400 hover:text-zinc-100"
+          className="text-sm text-muted hover:text-foreground"
         >
           Cancel
         </button>

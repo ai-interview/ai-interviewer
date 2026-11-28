@@ -24,13 +24,15 @@ export default async function SettingsPage() {
   ]);
 
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-zinc-950 text-zinc-100">
+    <div className="app-backdrop flex min-h-full flex-1 flex-col">
       <AppHeader />
       <main className="mx-auto w-full max-w-xl flex-1 px-4 py-12">
-        <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-2 mb-8 text-zinc-400">
-          Manage your profile, resume, and practice preferences.
-        </p>
+        <h1 className="mb-10 text-3xl leading-tight font-semibold tracking-[-0.03em] text-balance sm:text-4xl">
+          Settings.{" "}
+          <span className="text-muted">
+            Your profile, resume, and practice preferences.
+          </span>
+        </h1>
         <SettingsPanel
           userId={user.id}
           email={user.email ?? null}

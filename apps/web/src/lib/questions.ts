@@ -13,6 +13,12 @@ export type Competency =
   | "learning-from-failure"
   | "customer-focus";
 
+/** "conflict-resolution" → "Conflict resolution". */
+export function competencyLabel(competency: Competency) {
+  const words = competency.replaceAll("-", " ");
+  return words[0].toUpperCase() + words.slice(1);
+}
+
 export type Question = {
   id: string;
   text: string;
