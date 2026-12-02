@@ -1,12 +1,39 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
-import { type InterviewTypeId } from "@/lib/interviewTypes";
+import { QuestionSelect } from "@/components/start/QuestionSelect";
+import {
+  INTERVIEW_MODES,
+  interviewTypeLabel,
+  type InterviewMode,
+  type InterviewTypeId,
+} from "@/lib/interviewTypes";
 import { questionsFor } from "@/lib/questions";
 
-/** Step 1 picks an interview type; that unlocks step 2, its behavioral questions. */
+/** What each type's own questions dig into. Kept here so the lib stays free of UI copy. */
+const TYPE_FOCUS: Record<InterviewTypeId, string> = {
+  "software-engineering": "Hard bugs, trade-offs, and code reviews.",
+  "data-science": "Messy data, wrong models, and changing minds.",
+  "product-management": "Saying no, aligning people, and launches.",
+  design: "User research and defending a design.",
+  marketing: "Campaigns, tight budgets, and launches.",
+  sales: "Lost deals and difficult customers.",
+  finance: "Catching errors and pushing back on leadership.",
+  general: "The classics: conflict, failure, and leadership.",
+};
+
+/** Each format drawn as the conversation it produces. */
+const MODE_FLOW: Record<InterviewMode, string[]> = {
+  continuous: ["Question", "Follow-up", "Follow-up", "Next…"],
+  "one-off": ["Question", "Feedback"],
+};
+
+/**
+ * Step 1 picks an interview type; that unlocks step 2, its behavioral
+ * questions. Step 3 picks whether follow-ups and more questions come after.
+ */
 export function InterviewPicker({
   choices,
 }: {
@@ -14,7 +41,9 @@ export function InterviewPicker({
 }) {
   const [type, setType] = useState<InterviewTypeId | null>(null);
   const [questionId, setQuestionId] = useState<string | null>(null);
+  const [mode, setMode] = useState<InterviewMode>("continuous");
   const questions = type ? questionsFor(type) : [];
+  const modeLabel = INTERVIEW_MODES.find((m) => m.id === mode)?.label;
 
   const chooseType = (id: InterviewTypeId) => {
     setType(id);
@@ -23,10 +52,12 @@ export function InterviewPicker({
   };
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-14">
       <section>
-        <StepHeading step={1} title="Choose an interview" />
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <StepHeading step={1} title="Choose an interview." active>
+          Pick the one closest to your role.
+        </StepHeading>
+        <ul className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
           {choices.map((choice) => {
             const selected = choice.id === type;
             return (
@@ -35,18 +66,23 @@ export function InterviewPicker({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => chooseType(choice.id)}
-                  className={`flex w-full items-center justify-between rounded-2xl px-5 py-4 text-left text-sm font-medium ring-1 transition ${
-                    selected
-                      ? "bg-indigo-500/20 text-indigo-100 ring-indigo-400/60"
-                      : "bg-zinc-900 ring-white/10 hover:bg-zinc-800 hover:ring-indigo-400/60"
+                  className={`card flex h-full w-full flex-col items-start p-4 text-left sm:p-5 ${
+                    selected ? "card-selected" : ""
                   }`}
                 >
-                  {choice.label}
-                  {selected && (
-                    <span aria-hidden className="text-indigo-300">
-                      ✓
-                    </span>
-                  )}
+                  <span className="font-semibold tracking-tight">
+                    {choice.label}
+                  </span>
+                  <span className="mt-1 text-[13px] leading-snug text-muted sm:text-sm sm:leading-relaxed">
+                    {TYPE_FOCUS[choice.id]}
+                  </span>
+                  <span
+                    className={`mt-auto pt-4 text-xs sm:pt-5 font-medium tabular-nums ${
+                      selected ? "text-link" : "text-sand"
+                    }`}
+                  >
+                    {questionsFor(choice.id).length} questions
+                  </span>
                 </button>
               </li>
             );
@@ -55,55 +91,83 @@ export function InterviewPicker({
       </section>
 
       <section inert={!type} className={type ? "" : "opacity-40"}>
-        <StepHeading step={2} title="Pick a question" />
+        <StepHeading step={2} title="Pick a question." active={!!type}>
+          Each one lists the skills it tests.
+        </StepHeading>
         {type ? (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="sr-only">Behavioral questions</legend>
-            {questions.map((question) => {
-              const selected = question.id === questionId;
-              return (
-                <label
-                  key={question.id}
-                  className={`flex cursor-pointer items-start gap-3 rounded-xl px-4 py-3 text-sm ring-1 transition ${
-                    selected
-                      ? "bg-indigo-500/20 text-indigo-50 ring-indigo-400/60"
-                      : "bg-zinc-900 text-zinc-200 ring-white/10 hover:bg-zinc-800"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="question"
-                    value={question.id}
-                    checked={selected}
-                    onChange={() => setQuestionId(question.id)}
-                    className="mt-0.5 accent-indigo-400"
-                  />
-                  <span className="leading-relaxed">{question.text}</span>
-                </label>
-              );
-            })}
-          </fieldset>
+          <QuestionSelect
+            questions={questions}
+            value={questionId}
+            onChange={setQuestionId}
+          />
         ) : (
-          <p className="rounded-xl bg-zinc-900 px-4 py-3 text-sm text-zinc-400 ring-1 ring-white/10">
+          <p className="rounded-xl border border-dashed border-track px-4 py-3.5 text-sm text-muted">
             Choose an interview above to see its questions.
           </p>
         )}
       </section>
 
-      <div className="flex justify-end">
+      <section>
+        <StepHeading step={3} title="Choose a format." active>
+          How long the conversation runs.
+        </StepHeading>
+        <fieldset className="grid gap-3 sm:grid-cols-2">
+          <legend className="sr-only">Interview format</legend>
+          {INTERVIEW_MODES.map((option) => {
+            const selected = option.id === mode;
+            return (
+              <label
+                key={option.id}
+                className={`card block cursor-pointer p-5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-3 has-[:focus-visible]:outline-accent ${
+                  selected ? "card-selected" : ""
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="mode"
+                  value={option.id}
+                  checked={selected}
+                  onChange={() => setMode(option.id)}
+                  className="sr-only"
+                />
+                <span className="block font-semibold tracking-tight">
+                  {option.label}
+                </span>
+                <span className="mt-1 block text-sm leading-relaxed text-muted">
+                  {option.description}
+                </span>
+                <Flow steps={MODE_FLOW[option.id]} selected={selected} />
+              </label>
+            );
+          })}
+        </fieldset>
+      </section>
+
+      <div className="flex flex-col gap-4 border-t border-edge pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-muted" aria-live="polite">
+          {type && questionId ? (
+            <>
+              <span className="font-medium text-foreground">
+                {interviewTypeLabel(type)}
+              </span>{" "}
+              · {modeLabel}
+            </>
+          ) : type ? (
+            "Pick a question to start."
+          ) : (
+            "Choose an interview and a question to start."
+          )}
+        </p>
         {type && questionId ? (
           <Link
-            href={`/interview?type=${type}&question=${questionId}`}
-            className="rounded-full bg-indigo-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-indigo-400"
+            href={`/interview?type=${type}&question=${questionId}&mode=${mode}`}
+            className="action action-primary px-7"
           >
-            Start interview →
+            Start interview
           </Link>
         ) : (
-          <span
-            aria-disabled
-            className="cursor-not-allowed rounded-full bg-zinc-800 px-6 py-3 text-sm font-semibold text-zinc-500"
-          >
-            Start interview →
+          <span aria-disabled="true" className="action px-7">
+            Start interview
           </span>
         )}
       </div>
@@ -111,13 +175,53 @@ export function InterviewPicker({
   );
 }
 
-function StepHeading({ step, title }: { step: number; title: string }) {
+/** A format's turns as a row of pills joined by short rules. */
+function Flow({ steps, selected }: { steps: string[]; selected: boolean }) {
   return (
-    <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-zinc-300">
-      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-800 text-xs text-zinc-400">
-        {step}
+    <span aria-hidden className="mt-5 flex flex-wrap items-center gap-y-2">
+      {steps.map((step, index) => (
+        <span key={index} className="flex items-center">
+          {index > 0 && <span className="h-px w-3 bg-track" />}
+          <span
+            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+              selected && index === 0
+                ? "border-accent bg-accent text-white"
+                : selected
+                  ? "border-accent/40 text-link"
+                  : "border-edge text-muted"
+            }`}
+          >
+            {step}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** A big numeral and a two-tone heading: the step in ink, the hint in grey. */
+function StepHeading({
+  step,
+  title,
+  active,
+  children,
+}: {
+  step: number;
+  title: string;
+  active: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="mb-5 flex items-baseline gap-4">
+      <span
+        aria-hidden
+        className={`font-mono text-sm font-medium tabular-nums ${active ? "text-sand" : "text-muted"}`}
+      >
+        0{step}
       </span>
-      {title}
-    </h2>
+      <h2 className="text-xl font-semibold tracking-tight text-balance sm:text-2xl">
+        {title} <span className="text-muted">{children}</span>
+      </h2>
+    </div>
   );
 }

@@ -82,7 +82,7 @@ export function GazeDebugPanel({
   const features = frame?.features;
 
   return (
-    <div className="space-y-4 rounded-2xl bg-zinc-900 p-4 text-sm ring-1 ring-amber-400/30">
+    <div className="space-y-4 rounded-2xl bg-zinc-900 p-4 text-sm text-zinc-100 ring-1 ring-amber-400/30">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold text-amber-200">Gaze debug (dev only)</h2>
         <span className="font-mono text-xs text-zinc-400">

@@ -23,3 +23,24 @@ export function interviewTypeLabel(id: InterviewTypeId) {
     "General behavioral"
   );
 }
+
+export const INTERVIEW_MODES = [
+  {
+    id: "continuous",
+    label: "Continuous",
+    description: "Follow-up questions and as many questions as you like.",
+  },
+  {
+    id: "one-off",
+    label: "One-off",
+    description: "One question, one answer, then your feedback.",
+  },
+] as const;
+
+export type InterviewMode = (typeof INTERVIEW_MODES)[number]["id"];
+
+export function isInterviewMode(
+  value: string | null | undefined,
+): value is InterviewMode {
+  return INTERVIEW_MODES.some((mode) => mode.id === value);
+}

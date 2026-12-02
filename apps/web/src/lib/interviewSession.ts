@@ -1,7 +1,7 @@
-import { isInterviewType } from "./interviewTypes";
+import { isInterviewMode, isInterviewType } from "./interviewTypes";
 import type { Feedback } from "@/lib/api";
 import type { GazeTrack } from "@/lib/gaze/summarize";
-import type { InterviewTypeId } from "@/lib/interviewTypes";
+import type { InterviewMode, InterviewTypeId } from "@/lib/interviewTypes";
 
 /**
  * A finished interview, handed from the interview room to the completion page
@@ -73,6 +73,7 @@ export type InterviewSession = {
   version: 2;
   id: string;
   interviewType: InterviewTypeId;
+  mode: InterviewMode;
   status: "active" | "completed";
   askedQuestionIds: string[];
   turns: InterviewTurn[];
@@ -134,6 +135,8 @@ export function loadInterviewSession(): InterviewSession | null {
       )
     )
       return null;
+    // Sessions saved before modes existed were continuous.
+    if (!isInterviewMode(value.mode)) value.mode = "continuous";
     return value;
   } catch {
     return null;
@@ -149,6 +152,7 @@ export function upgradeCompletedInterview(
     version: 2,
     id,
     interviewType: legacy.interviewType,
+    mode: "one-off",
     status: "completed",
     askedQuestionIds: [legacy.questionId],
     eyeContactEnabled: legacy.eyeContactEnabled,

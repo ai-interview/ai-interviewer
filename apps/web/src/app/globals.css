@@ -1,12 +1,23 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-background: #101014;
-  --color-foreground: #f4f4f7;
-  --color-panel: #19191f;
-  --color-edge: #32323c;
-  --color-muted: #b2b2be;
-  --color-accent: #bab3ff;
+  /* Warm neutrals for the base; blue is the one strong accent. */
+  --color-background: #f4f1ec;
+  --color-foreground: #1d1d1f;
+  --color-panel: #fdfcfa;
+  --color-panel-raised: #ece7df;
+  --color-edge: #ddd6cb;
+  --color-track: #c9c1b4;
+  --color-muted: #6b665e;
+  --color-sand: #7a5f43;
+  /* Dark "stage" surfaces that hold focus: the question, the gaze chart. */
+  --color-ink: #1d1d1f;
+  --color-sand-light: #d4b896;
+  /* Fills: buttons, selection rings, your chat bubbles. */
+  --color-accent: #0071e3;
+  --color-accent-hover: #0062c4;
+  /* Blue text. The fill blue misses AA as text on the base. */
+  --color-link: #0066cc;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -14,35 +25,83 @@
 @layer base {
   body {
     @apply font-sans;
-    color-scheme: dark;
+    color-scheme: light;
     background: var(--color-background);
     color: var(--color-foreground);
   }
 
+  ::selection {
+    background: rgb(0 113 227 / 0.18);
+  }
+
   :where(a, button, [tabindex]):focus-visible {
     outline: 2px solid var(--color-accent);
-    outline-offset: 4px;
+    outline-offset: 3px;
   }
 }
 
 @layer components {
+  .app-backdrop {
+    color: var(--color-foreground);
+    background: linear-gradient(
+      to bottom,
+      #fbfaf7,
+      var(--color-background) 28rem
+    );
+  }
+
+  /* Press feedback lands on pointer-down (:active), not on release. */
+  .card {
+    @apply rounded-2xl border border-edge bg-panel hover:border-track motion-safe:transition-[transform,border-color,box-shadow] motion-safe:duration-200 motion-safe:active:scale-[0.985];
+  }
+
+  /* Apple-configurator selection: a blue ring, no layout shift. */
+  .card-selected,
+  .card-selected:hover {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 1px var(--color-accent);
+  }
+
   .action {
-    @apply inline-flex min-h-12 items-center justify-center gap-2.5 rounded-full px-5 text-sm font-semibold motion-safe:transition-colors;
+    @apply inline-flex min-h-12 items-center justify-center gap-2.5 rounded-full px-5 text-sm font-semibold motion-safe:transition-[transform,background-color,box-shadow] motion-safe:duration-200 motion-safe:active:scale-[0.97];
   }
 
   .action-primary {
-    @apply bg-accent text-indigo-950 hover:bg-indigo-200;
+    @apply bg-accent text-white hover:bg-accent-hover;
   }
 
   .action-secondary {
-    @apply border border-edge bg-panel text-foreground hover:bg-zinc-800;
+    @apply bg-panel-raised text-foreground hover:bg-edge;
   }
 
   .action-stop {
-    @apply bg-red-200 text-red-950 hover:bg-red-100;
+    @apply bg-red-600 text-white hover:bg-red-700;
   }
 
   .action[aria-disabled="true"] {
-    @apply cursor-default border border-edge bg-panel text-muted;
+    @apply cursor-default bg-panel-raised text-muted active:scale-100;
+  }
+
+  .link {
+    @apply rounded-sm font-medium text-link hover:underline;
+  }
+}
+
+/* Popovers grow out of their trigger (blur + scale) instead of a plain fade. */
+@media (prefers-reduced-motion: no-preference) {
+  .materialize {
+    transform-origin: top center;
+    transition:
+      opacity 0.18s ease-out,
+      transform 0.3s cubic-bezier(0.2, 0.9, 0.25, 1),
+      filter 0.2s ease-out;
+  }
+
+  @starting-style {
+    .materialize {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.97);
+      filter: blur(4px);
+    }
   }
 }

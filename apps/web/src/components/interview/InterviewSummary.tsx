@@ -11,14 +11,13 @@ import {
 } from "react";
 
 import { EyeContactReport } from "@/components/interview/EyeContactReport";
-import { CameraOffIcon } from "@/components/interview/icons";
 import {
   getFeedback,
   getInterviewFeedback,
   type Feedback,
   type StarStatus,
 } from "@/lib/api";
-import { formatTime } from "@/lib/format";
+import { formatTime, plural } from "@/lib/format";
 import {
   loadCompletedInterview,
   getInterviewSessionSnapshot,
@@ -47,15 +46,15 @@ const STATUS_STYLES: Record<StarStatus, { label: string; className: string }> =
   {
     clear: {
       label: "Clear",
-      className: "bg-emerald-500/15 text-emerald-200 ring-emerald-400/30",
+      className: "bg-emerald-50 text-emerald-800 ring-emerald-200",
     },
     partial: {
       label: "Could be clearer",
-      className: "bg-amber-500/15 text-amber-200 ring-amber-400/30",
+      className: "bg-amber-50 text-amber-800 ring-amber-200",
     },
     missing: {
       label: "Missing",
-      className: "bg-zinc-700/60 text-zinc-300 ring-white/10",
+      className: "bg-panel-raised text-muted ring-edge",
     },
   };
 
@@ -150,8 +149,10 @@ function SessionSummary({ initial }: { initial: InterviewSession }) {
     <div className="space-y-8">
       <header>
         <h1 className="text-3xl font-semibold">Interview complete</h1>
-        <p className="mt-2 text-zinc-400">
-          {groups.length} questions · {session.turns.length} answers ·{" "}
+        <p className="mt-2 text-muted">
+          {session.mode === "one-off" ? "One-off" : "Continuous"} ·{" "}
+          {plural(groups.length, "question")} ·{" "}
+          {plural(session.turns.length, "answer")} ·{" "}
           {formatTime(
             session.turns.reduce((sum, t) => sum + t.durationSec, 0) * 1000,
           )}
@@ -165,7 +166,7 @@ function SessionSummary({ initial }: { initial: InterviewSession }) {
       ) : (
         <p>Camera was not used, or no usable eye-contact data was recorded.</p>
       )}
-      <p className="text-sm text-zinc-400">
+      <p className="text-sm text-muted">
         Eye-contact statistics cover tracked answers only and may be inaccurate.
         They are practice guidance, not a measure of ability.
       </p>
@@ -180,7 +181,7 @@ function SessionSummary({ initial }: { initial: InterviewSession }) {
           <button
             disabled={loading}
             onClick={() => void requestFeedback()}
-            className="mt-2 rounded-full bg-indigo-600 px-4 py-2"
+            className="action action-secondary mt-2"
           >
             Retry missing feedback
           </button>
@@ -189,7 +190,7 @@ function SessionSummary({ initial }: { initial: InterviewSession }) {
       {groups.map(({ parent, followups }, i) => (
         <section
           key={parent.id}
-          className="space-y-4 rounded-2xl bg-zinc-900/50 p-5"
+          className="space-y-4 rounded-2xl border border-edge bg-panel/80 p-5"
         >
           <h2 className="text-lg font-semibold">
             Question {i + 1}: {parent.question}
@@ -200,7 +201,7 @@ function SessionSummary({ initial }: { initial: InterviewSession }) {
             />
           )}
           {[parent, ...followups].map((turn) => (
-            <details key={turn.id} className="rounded-xl bg-zinc-800 p-4">
+            <details key={turn.id} className="rounded-xl bg-panel-raised p-4">
               <summary className="cursor-pointer">
                 {turn.kind === "question" ? "Original answer" : turn.question} ·{" "}
                 {formatTime(turn.durationSec * 1000)}
@@ -209,17 +210,14 @@ function SessionSummary({ initial }: { initial: InterviewSession }) {
             </details>
           ))}
           <Link
-            className="inline-block text-indigo-300"
-            href={`/interview?type=${session.interviewType}&question=${parent.parentQuestionId}`}
+            className="link inline-block"
+            href={`/interview?type=${session.interviewType}&question=${parent.parentQuestionId}&mode=${session.mode}`}
           >
             Try this question again
           </Link>
         </section>
       ))}
-      <Link
-        href="/start"
-        className="inline-block rounded-full bg-indigo-600 px-5 py-3"
-      >
+      <Link href="/start" className="action action-primary">
         Start another interview
       </Link>
     </div>
@@ -245,13 +243,10 @@ function LegacyInterviewSummary({ calibrated }: { calibrated: boolean }) {
         <h1 className="text-2xl font-semibold tracking-tight">
           No finished interview here
         </h1>
-        <p className="mt-2 text-zinc-400">
+        <p className="mt-2 text-muted">
           Your results show up here right after you answer a question.
         </p>
-        <Link
-          href="/start"
-          className="mt-6 inline-block rounded-full bg-indigo-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-indigo-400"
-        >
+        <Link href="/start" className="action action-primary mt-6 px-6">
           Start an interview
         </Link>
       </div>
@@ -261,15 +256,14 @@ function LegacyInterviewSummary({ calibrated }: { calibrated: boolean }) {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <p className="flex items-center gap-2 text-sm font-medium text-emerald-300">
-          <CheckIcon className="h-5 w-5" />
+        <p className="text-xs font-semibold tracking-[0.18em] text-sand uppercase">
           Interview complete
         </p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">
           Nice work, you finished your{" "}
           {interviewTypeLabel(interview.interviewType).toLowerCase()} interview.
         </h1>
-        <blockquote className="mt-4 border-l-2 border-indigo-400/60 pl-4 text-zinc-300">
+        <blockquote className="mt-4 border-l-2 border-accent pl-4 text-foreground/80">
           {question.text}
         </blockquote>
       </header>
@@ -277,14 +271,14 @@ function LegacyInterviewSummary({ calibrated }: { calibrated: boolean }) {
       <EyeContactSection interview={interview} calibrated={calibrated} />
       <FeedbackSection interview={interview} question={question} />
 
-      <details className="rounded-2xl bg-zinc-900 p-4 text-sm ring-1 ring-white/10">
+      <details className="rounded-2xl bg-panel p-4 text-sm ring-1 ring-edge">
         <summary className="cursor-pointer font-semibold select-none">
           Your answer (transcript)
-          <span className="ml-2 font-normal text-zinc-500 tabular-nums">
+          <span className="ml-2 font-normal text-muted tabular-nums">
             {formatTime(interview.durationSec * 1000)}
           </span>
         </summary>
-        <p className="mt-3 leading-relaxed whitespace-pre-wrap text-zinc-300">
+        <p className="mt-3 leading-relaxed whitespace-pre-wrap text-foreground/80">
           {interview.transcript}
         </p>
       </details>
@@ -292,14 +286,11 @@ function LegacyInterviewSummary({ calibrated }: { calibrated: boolean }) {
       <div className="flex flex-wrap justify-end gap-3">
         <Link
           href={`/interview?type=${interview.interviewType}&question=${interview.questionId}`}
-          className="rounded-full bg-zinc-800 px-5 py-3 text-sm font-semibold text-zinc-100 transition hover:bg-zinc-700"
+          className="action action-secondary"
         >
           Try this question again
         </Link>
-        <Link
-          href="/start"
-          className="rounded-full bg-indigo-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-400"
-        >
+        <Link href="/start" className="action action-primary">
           Practice another question
         </Link>
       </div>
@@ -324,17 +315,14 @@ function EyeContactSection({
       {interview.gazeTrack ? (
         <>
           <EyeContactReport tracks={[interview.gazeTrack]} />
-          <p className="mt-2 text-xs text-zinc-500">
+          <p className="mt-2 text-xs text-muted">
             Eye tracking can be inaccurate depending on your setup. Camera
             position, screen size, lighting, and glasses all affect it, so treat
             these numbers as a rough guide.
             {!calibrated && (
               <>
                 {" "}
-                <Link
-                  href="/settings"
-                  className="text-indigo-300 hover:underline"
-                >
+                <Link href="/settings" className="link">
                   Calibrating in Settings
                 </Link>{" "}
                 can make it more accurate.
@@ -343,10 +331,9 @@ function EyeContactSection({
           </p>
         </>
       ) : (
-        <div className="flex flex-col items-center gap-2 rounded-xl bg-zinc-800/60 px-4 py-10 text-center text-zinc-400 ring-1 ring-white/10">
-          <CameraOffIcon className="h-8 w-8 text-zinc-500" />
-          <p className="font-medium text-zinc-300">Camera was not used</p>
-          <p className="text-xs text-zinc-500">
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-track px-4 py-10 text-center text-muted">
+          <p className="font-medium text-foreground/80">Camera was not used</p>
+          <p className="text-xs text-muted">
             {interview.eyeContactEnabled
               ? "Turn your camera on while you answer to see eye contact stats."
               : "Eye contact tracking is turned off in Settings."}
@@ -400,7 +387,7 @@ function FeedbackSection({
   return (
     <section>
       <SectionHeading>Your answer, through the STAR method</SectionHeading>
-      <p className="mb-4 text-sm text-zinc-400">
+      <p className="mb-4 text-sm text-muted">
         Strong behavioral answers walk through the <b>S</b>ituation, your{" "}
         <b>T</b>ask, the <b>A</b>ctions you took, and the <b>R</b>esult.
         Here&apos;s how yours lined up.
@@ -408,17 +395,17 @@ function FeedbackSection({
 
       {state.status === "loading" && (
         <div
-          className="space-y-3 rounded-2xl bg-zinc-900 p-4 ring-1 ring-white/10"
+          className="space-y-3 rounded-2xl bg-panel p-4 ring-1 ring-edge"
           role="status"
         >
-          <p className="animate-pulse text-sm text-zinc-400">
+          <p className="animate-pulse text-sm text-muted">
             Reviewing your answer... this can take a minute.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             {STAR_PARTS.map(({ key }) => (
               <div
                 key={key}
-                className="h-20 animate-pulse rounded-xl bg-zinc-800"
+                className="h-20 animate-pulse rounded-xl bg-panel-raised"
               />
             ))}
           </div>
@@ -426,12 +413,12 @@ function FeedbackSection({
       )}
 
       {state.status === "error" && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-red-500/10 p-4 text-sm text-red-200 ring-1 ring-red-400/30">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-red-50 p-4 text-sm text-red-800 ring-1 ring-red-200">
           <p role="alert">{state.message}</p>
           <button
             type="button"
             onClick={() => void request()}
-            className="rounded-full bg-zinc-800 px-4 py-2 font-semibold text-zinc-100 transition hover:bg-zinc-700"
+            className="action action-secondary min-h-10 px-4"
           >
             Try again
           </button>
@@ -453,7 +440,7 @@ function FeedbackReport({ feedback }: { feedback: Feedback }) {
           return (
             <li
               key={key}
-              className="rounded-xl bg-zinc-900 p-4 text-sm ring-1 ring-white/10"
+              className="rounded-xl bg-panel p-4 text-sm ring-1 ring-edge"
             >
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="font-semibold">{label}</span>
@@ -463,7 +450,7 @@ function FeedbackReport({ feedback }: { feedback: Feedback }) {
                   {style.label}
                 </span>
               </div>
-              <p className="leading-relaxed text-zinc-300">
+              <p className="leading-relaxed text-foreground/80">
                 {part.note || "No notes for this part."}
               </p>
             </li>
@@ -476,28 +463,28 @@ function FeedbackReport({ feedback }: { feedback: Feedback }) {
           title="What went well"
           points={feedback.strengths}
           marker="+"
-          markerClassName="text-emerald-300"
+          markerClassName="text-emerald-700"
         />
         <PointList
           title="What to work on"
           points={feedback.improvements}
           marker="→"
-          markerClassName="text-amber-300"
+          markerClassName="text-amber-700"
         />
       </div>
 
-      <div className="rounded-xl bg-zinc-900 p-4 text-sm ring-1 ring-white/10">
+      <div className="rounded-xl bg-panel p-4 text-sm ring-1 ring-edge">
         <h3 className="mb-2 font-semibold">From your resume</h3>
         {!feedback.used_resume ? (
-          <p className="text-zinc-400">
-            <Link href="/settings" className="text-indigo-300 hover:underline">
+          <p className="text-muted">
+            <Link href="/settings" className="link">
               Upload your resume in Settings
             </Link>{" "}
             to get suggestions on which of your experiences fit each question
             best.
           </p>
         ) : feedback.resume_suggestions.length === 0 ? (
-          <p className="text-zinc-400">
+          <p className="text-muted">
             Nothing on your resume looked like a clearly better fit for this
             question, so the story you picked works.
           </p>
@@ -505,14 +492,14 @@ function FeedbackReport({ feedback }: { feedback: Feedback }) {
           <ul className="space-y-3">
             {feedback.resume_suggestions.map((suggestion, i) => (
               <li key={i}>
-                <p className="text-zinc-200">
+                <p className="text-foreground">
                   Consider talking about{" "}
                   <span className="font-semibold">
                     {suggestion.title}
                     {suggestion.organization && `, ${suggestion.organization}`}
                   </span>
                 </p>
-                <p className="mt-0.5 leading-relaxed text-zinc-400">
+                <p className="mt-0.5 leading-relaxed text-muted">
                   {suggestion.reason}
                 </p>
               </li>
@@ -521,7 +508,7 @@ function FeedbackReport({ feedback }: { feedback: Feedback }) {
         )}
       </div>
 
-      <p className="text-xs text-zinc-500">
+      <p className="text-xs text-muted">
         AI feedback can miss context or get details wrong. Use it as a starting
         point for practice, not a verdict.
       </p>
@@ -541,12 +528,15 @@ function PointList({
   markerClassName: string;
 }) {
   return (
-    <div className="rounded-xl bg-zinc-900 p-4 text-sm ring-1 ring-white/10">
+    <div className="rounded-xl bg-panel p-4 text-sm ring-1 ring-edge">
       <h3 className="mb-2 font-semibold">{title}</h3>
       {points.length > 0 ? (
         <ul className="space-y-2">
           {points.map((point, i) => (
-            <li key={i} className="flex gap-2 leading-relaxed text-zinc-300">
+            <li
+              key={i}
+              className="flex gap-2 leading-relaxed text-foreground/80"
+            >
               <span aria-hidden className={markerClassName}>
                 {marker}
               </span>
@@ -555,26 +545,8 @@ function PointList({
           ))}
         </ul>
       ) : (
-        <p className="text-zinc-500">Nothing to note here.</p>
+        <p className="text-muted">Nothing to note here.</p>
       )}
     </div>
-  );
-}
-
-function CheckIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden
-    >
-      <circle cx="12" cy="12" r="10" />
-      <path d="m8 12 3 3 5-6" />
-    </svg>
   );
 }

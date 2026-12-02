@@ -8,8 +8,12 @@ type VideoTileProps = {
   mirrored?: boolean;
   placeholder: ReactNode;
   badge?: ReactNode;
+  /** Darkens the preview so it's less distracting. Only the visible video changes. */
+  dimmed?: boolean;
   /** Drawn over the video (only while a stream is showing). */
   overlay?: ReactNode;
+  /** Extra classes for the tile, e.g. to fill a container instead of keeping 16:9. */
+  className?: string;
 };
 
 export function VideoTile({
@@ -18,7 +22,9 @@ export function VideoTile({
   mirrored,
   placeholder,
   badge,
+  dimmed,
   overlay,
+  className = "",
 }: VideoTileProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -27,7 +33,9 @@ export function VideoTile({
   }, [stream]);
 
   return (
-    <div className="relative aspect-video overflow-hidden rounded-2xl bg-zinc-900 ring-1 ring-white/10">
+    <div
+      className={`relative aspect-video overflow-hidden rounded-2xl bg-ink ring-1 ring-white/10 ${className}`}
+    >
       {stream ? (
         <>
           <video
@@ -35,7 +43,7 @@ export function VideoTile({
             autoPlay
             playsInline
             muted
-            className={`h-full w-full object-cover ${mirrored ? "-scale-x-100" : ""}`}
+            className={`h-full w-full object-cover motion-safe:transition-[filter] motion-safe:duration-300 ${mirrored ? "-scale-x-100" : ""} ${dimmed ? "brightness-[0.3] saturate-50" : ""}`}
           />
           {overlay}
         </>

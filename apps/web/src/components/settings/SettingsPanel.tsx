@@ -137,7 +137,7 @@ export function SettingsPanel({
                 setName(e.target.value);
                 setNameState({ kind: "idle" });
               }}
-              className="rounded-lg bg-zinc-800 px-3 py-2 ring-1 ring-white/10 outline-none focus:ring-indigo-400"
+              className="rounded-lg border border-edge bg-background/60 px-3 py-2 outline-none focus:border-accent"
             />
           </label>
           <SaveRow
@@ -169,8 +169,8 @@ export function SettingsPanel({
                 onClick={() => toggleType(option.id)}
                 className={`rounded-full px-3 py-1.5 text-sm ring-1 transition ${
                   selected
-                    ? "bg-indigo-500/20 text-indigo-100 ring-indigo-400/60"
-                    : "bg-zinc-800 text-zinc-300 ring-white/10 hover:bg-zinc-700"
+                    ? "bg-accent text-white ring-accent"
+                    : "bg-background/60 text-foreground/80 ring-edge hover:bg-panel-raised"
                 }`}
               >
                 {option.label}
@@ -206,7 +206,7 @@ export function SettingsPanel({
           />
         </div>
         {prefsError && (
-          <p className="mt-3 text-sm text-red-400" role="alert">
+          <p className="mt-3 text-sm text-red-700" role="alert">
             {prefsError}
           </p>
         )}
@@ -248,7 +248,7 @@ function AccountSettings({ email }: { email: string | null }) {
     <SettingsCard title="Account">
       {email && (
         <p className="text-sm">
-          <span className="text-zinc-400">Signed in as </span>
+          <span className="text-muted">Signed in as </span>
           {email}
         </p>
       )}
@@ -266,7 +266,7 @@ function AccountSettings({ email }: { email: string | null }) {
               setPassword(e.target.value);
               setState({ kind: "idle" });
             }}
-            className="rounded-lg bg-zinc-800 px-3 py-2 ring-1 ring-white/10 outline-none focus:ring-indigo-400"
+            className="rounded-lg border border-edge bg-background/60 px-3 py-2 outline-none focus:border-accent"
           />
         </label>
         <label className="flex flex-col gap-1 text-sm">
@@ -281,7 +281,7 @@ function AccountSettings({ email }: { email: string | null }) {
               setConfirm(e.target.value);
               setState({ kind: "idle" });
             }}
-            className="rounded-lg bg-zinc-800 px-3 py-2 ring-1 ring-white/10 outline-none focus:ring-indigo-400"
+            className="rounded-lg border border-edge bg-background/60 px-3 py-2 outline-none focus:border-accent"
           />
         </label>
         <SaveRow
@@ -315,15 +315,15 @@ function SaveRow({
         type={onClick ? "button" : "submit"}
         onClick={onClick}
         disabled={disabled || state.kind === "saving"}
-        className="rounded-full bg-indigo-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+        className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white transition hover:bg-accent-hover motion-safe:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
       >
         {state.kind === "saving" ? "Saving..." : label}
       </button>
       {state.kind === "saved" && (
-        <span className="text-sm text-emerald-400">{savedLabel}</span>
+        <span className="text-sm text-emerald-700">{savedLabel}</span>
       )}
       {state.kind === "error" && (
-        <span className="text-sm text-red-400" role="alert">
+        <span className="text-sm text-red-700" role="alert">
           {state.message}
         </span>
       )}
@@ -347,9 +347,7 @@ function Toggle({
       <span>
         <span className="block text-sm">{label}</span>
         {description && (
-          <span className="mt-0.5 block text-xs text-zinc-400">
-            {description}
-          </span>
+          <span className="mt-0.5 block text-xs text-muted">{description}</span>
         )}
       </span>
       <button
@@ -358,7 +356,7 @@ function Toggle({
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition ${
-          checked ? "bg-indigo-500" : "bg-zinc-700"
+          checked ? "bg-accent" : "bg-track"
         }`}
       >
         <span
