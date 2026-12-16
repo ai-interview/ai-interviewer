@@ -1,4 +1,4 @@
-# HireVue AI (placeholder name)
+# AI Behavioral Interview Coach
 
 An AI-powered web platform for practicing behavioral interviews. Users answer interview questions by audio (and optionally video) and get private, personalized coaching on **what** they said (STAR structure, clarity, better-fitting experiences from their resume) and **how** they said it (filler words, pace, pauses, eye contact).
 
